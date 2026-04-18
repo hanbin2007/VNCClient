@@ -29,7 +29,7 @@ public final class ServerBookmark {
         username: String? = nil,
         bonjourServiceName: String? = nil,
         preferredColorDepth: Int = 24,
-        isScalingEnabled: Bool = true,
+        isScalingEnabled: Bool = false,
         forwardKeyboardShortcuts: Bool = true,
         isClipboardRedirectionEnabled: Bool = true
     ) {

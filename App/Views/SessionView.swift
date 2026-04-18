@@ -146,20 +146,17 @@ struct SessionView: View {
 }
 
 /// Inner view that takes a non-optional controller, so environment
-/// injection for the Metal view / pointer view is clean.
+/// injection for the canvas is clean.
 private struct SessionContent: View {
     let controller: VNCSessionController
+    @State private var inputMode: PointerOverlayView.InputMode = .touch
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            VNCMetalFramebufferView()
+            SessionCanvasRepresentable(inputMode: inputMode)
                 .ignoresSafeArea()
-
-            VNCPointerInputRepresentable()
-                .ignoresSafeArea()
-                .allowsHitTesting(true)
         }
         .environment(controller)
         .vncKeyboardForwarding()

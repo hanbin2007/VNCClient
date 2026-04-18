@@ -12,7 +12,7 @@ struct AddServerView: View {
     @State private var port = "5900"
     @State private var username = ""
     @State private var password = ""
-    @State private var isScalingEnabled = true
+    @State private var isScalingEnabled = false
     @State private var forwardShortcuts = true
     @State private var clipboardSync = true
     @State private var colorDepth = 24
