@@ -1,0 +1,78 @@
+name: VNCClient
+options:
+  bundleIdPrefix: dev.local
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: false
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+    TARGETED_DEVICE_FAMILY: "2" # iPad only
+    SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY: YES
+    DEVELOPMENT_TEAM: "" # fill with your Apple Developer Team ID in Xcode
+
+packages:
+  VNCKit:
+    path: .
+
+targets:
+  VNCClient:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes:
+          - "**/.DS_Store"
+    resources:
+      - path: App/Assets.xcassets
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleName: VNCClient
+        CFBundleDisplayName: VNC
+        CFBundleShortVersionString: "1.0.0"
+        CFBundleVersion: "1"
+        UILaunchScreen:
+          UIColorName: AccentColor
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIRequiresFullScreen: false
+        UIApplicationSupportsIndirectInputEvents: true
+        UIRequiredDeviceCapabilities:
+          - arm64
+          - metal
+        # Background execution: fetch enables BGTaskScheduler; processing for reconnect attempts.
+        UIBackgroundModes:
+          - fetch
+          - processing
+        BGTaskSchedulerPermittedIdentifiers:
+          - dev.local.VNCClient.reconnect
+        # Local network + Bonjour discovery (iOS 14+ required)
+        NSLocalNetworkUsageDescription: >
+          VNC needs local network access to discover and connect to screen-sharing servers on your Wi-Fi.
+        NSBonjourServices:
+          - _rfb._tcp
+        # Allow non-TLS traffic to local servers (VNC protocol often runs plaintext on LAN)
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        ITSAppUsesNonExemptEncryption: false
+    entitlements:
+      path: App/VNCClient.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)dev.local.VNCClient
+    dependencies:
+      - package: VNCKit
+        product: VNCKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.local.VNCClient
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES

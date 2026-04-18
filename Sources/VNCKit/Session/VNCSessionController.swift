@@ -1,0 +1,307 @@
+import Foundation
+import CoreGraphics
+import Observation
+import RoyalVNCKit
+
+/// Main-actor Observable facade around `RoyalVNCKit.VNCConnection`.
+///
+/// One controller per active session. The underlying `VNCConnection`
+/// expects a delegate; we are that delegate and forward state into
+/// `@Observable` properties the UI subscribes to.
+///
+/// Concurrency: `VNCConnection` invokes delegate methods on an unspecified
+/// queue, so every delegate method bounces to the main actor before
+/// touching observable state.
+@MainActor
+@Observable
+public final class VNCSessionController: NSObject {
+    public enum Status: Sendable, Equatable {
+        case idle
+        case connecting
+        case authenticating
+        case connected(size: CGSize)
+        case reconnecting(attempt: Int)
+        case disconnected(error: String?)
+    }
+
+    public private(set) var status: Status = .idle
+    public private(set) var latestFrame: CGImage?
+    public private(set) var framebufferSize: CGSize = .zero
+    public private(set) var cursorImage: CGImage?
+    public private(set) var cursorHotspot: CGPoint = .zero
+    /// Advances whenever a framebuffer update lands. Observers use this as
+    /// a cheap invalidation signal without re-reading the full image.
+    public private(set) var frameTick: UInt64 = 0
+
+    public let bookmark: ServerBookmark
+    private let credentialStore: CredentialStore
+    private var connection: VNCConnection?
+    private var cachedPassword: String?
+    /// True when the user deliberately tore down the session. Used by the
+    /// background coordinator to distinguish a voluntary disconnect from a
+    /// network blip that should trigger auto-reconnect.
+    public private(set) var isUserInitiatedDisconnect = false
+
+    public init(bookmark: ServerBookmark, credentialStore: CredentialStore = .init()) {
+        self.bookmark = bookmark
+        self.credentialStore = credentialStore
+        super.init()
+    }
+
+    // MARK: - Connect / Disconnect
+
+    public func connect(resolvedHost: String? = nil, resolvedPort: Int? = nil) {
+        switch status {
+        case .connected, .connecting, .authenticating:
+            VNCLog.session.notice("connect() ignored; status != idle/disconnected")
+            return
+        default:
+            break
+        }
+
+        isUserInitiatedDisconnect = false
+        let host = resolvedHost ?? bookmark.host
+        let port = UInt16(clamping: resolvedPort ?? bookmark.port)
+
+        do {
+            cachedPassword = try credentialStore.loadPassword(for: bookmark.id)
+        } catch {
+            VNCLog.session.error("Keychain read failed: \(String(describing: error), privacy: .public)")
+            cachedPassword = nil
+        }
+
+        let settings = VNCConnection.Settings(
+            isDebugLoggingEnabled: false,
+            hostname: host,
+            port: port,
+            isShared: true,
+            isScalingEnabled: bookmark.isScalingEnabled,
+            useDisplayLink: true,
+            inputMode: bookmark.forwardKeyboardShortcuts
+                ? .forwardKeyboardShortcutsEvenIfInUseLocally
+                : .forwardKeyboardShortcutsIfNotInUseLocally,
+            isClipboardRedirectionEnabled: bookmark.isClipboardRedirectionEnabled,
+            colorDepth: Self.colorDepth(from: bookmark.preferredColorDepth),
+            frameEncodings: VNCFrameEncodingType.defaultFrameEncodings
+        )
+
+        let connection = VNCConnection(settings: settings)
+        connection.delegate = self
+        self.connection = connection
+        status = .connecting
+        connection.connect()
+    }
+
+    public func disconnect() {
+        isUserInitiatedDisconnect = true
+        connection?.disconnect()
+    }
+
+    /// Called by the background coordinator to restart the session after a
+    /// transparent reconnect, preserving user-intent semantics.
+    public func connectForReconnect() {
+        if case .disconnected = status { status = .idle }
+        connect()
+    }
+
+    // MARK: - Input forwarding
+
+    public func sendPointerMove(x: UInt16, y: UInt16) {
+        connection?.mouseMove(x: x, y: y)
+    }
+
+    public func sendMouse(button: MouseButton, down: Bool, x: UInt16, y: UInt16) {
+        guard let connection else { return }
+        if down {
+            connection.mouseButtonDown(button.rvnc, x: x, y: y)
+        } else {
+            connection.mouseButtonUp(button.rvnc, x: x, y: y)
+        }
+    }
+
+    public func sendWheel(_ direction: WheelDirection, x: UInt16, y: UInt16, steps: UInt32 = 1) {
+        connection?.mouseWheel(direction.rvnc, x: x, y: y, steps: steps)
+    }
+
+    public func sendKey(_ keyCode: VNCKeyCode, down: Bool) {
+        guard let connection else { return }
+        if down { connection.keyDown(keyCode) } else { connection.keyUp(keyCode) }
+    }
+
+    public func sendText(_ text: String) {
+        guard let connection else { return }
+        for code in VNCKeyCode.keyCodesFrom(characters: text) {
+            connection.keyDown(code)
+            connection.keyUp(code)
+        }
+    }
+
+    // MARK: - Helpers
+
+    private static func colorDepth(from bits: Int) -> VNCConnection.Settings.ColorDepth {
+        switch bits {
+        case 8: .depth8Bit
+        case 16: .depth16Bit
+        case 24: .depth24Bit
+        default: .depth24Bit
+        }
+    }
+}
+
+public enum MouseButton: Sendable {
+    case left, middle, right
+
+    var rvnc: VNCMouseButton {
+        switch self {
+        case .left: .left
+        case .middle: .middle
+        case .right: .right
+        }
+    }
+}
+
+public enum WheelDirection: Sendable {
+    case up, down, left, right
+
+    var rvnc: VNCMouseWheel {
+        switch self {
+        case .up: .up
+        case .down: .down
+        case .left: .left
+        case .right: .right
+        }
+    }
+}
+
+/// Opaque Sendable wrapper for values that can't be proven Sendable at
+/// the type level (e.g. @objc enums, non-@Sendable escaping closures).
+/// Callers must uphold the "accessed from one actor at a time" contract
+/// themselves.
+struct UncheckedSendableBox<T>: @unchecked Sendable {
+    let value: T
+    init(_ value: T) { self.value = value }
+}
+
+// MARK: - VNCConnectionDelegate
+
+extension VNCSessionController: VNCConnectionDelegate {
+    public nonisolated func connection(
+        _ connection: VNCConnection,
+        stateDidChange connectionState: VNCConnection.ConnectionState
+    ) {
+        let newStatus = connectionState.status
+        let errText = connectionState.error?.localizedDescription
+        Task { @MainActor in
+            self.applyStateChange(newStatus, errorText: errText)
+        }
+    }
+
+    public nonisolated func connection(
+        _ connection: VNCConnection,
+        credentialFor authenticationType: VNCAuthenticationType,
+        completion: @escaping (VNCCredential?) -> Void
+    ) {
+        // Neither the ObjC-bridged enum nor the @escaping closure are
+        // marked Sendable by RoyalVNCKit, so crossing the @MainActor
+        // boundary requires @unchecked boxing. The VNC delegate contract
+        // calls the completion exactly once, so there's no real race.
+        let authRaw = authenticationType.rawValue
+        let boxedCompletion = UncheckedSendableBox(completion)
+        Task { @MainActor in
+            guard let authType = VNCAuthenticationType(rawValue: authRaw) else {
+                boxedCompletion.value(nil)
+                return
+            }
+            let credential = self.provideCredential(for: authType)
+            boxedCompletion.value(credential)
+        }
+    }
+
+    public nonisolated func connection(
+        _ connection: VNCConnection,
+        didCreateFramebuffer framebuffer: VNCFramebuffer
+    ) {
+        let size = framebuffer.cgSize
+        let image = framebuffer.cgImage
+        Task { @MainActor in
+            self.framebufferSize = size
+            self.status = .connected(size: size)
+            self.latestFrame = image
+            self.frameTick &+= 1
+        }
+    }
+
+    public nonisolated func connection(
+        _ connection: VNCConnection,
+        didResizeFramebuffer framebuffer: VNCFramebuffer
+    ) {
+        let size = framebuffer.cgSize
+        let image = framebuffer.cgImage
+        Task { @MainActor in
+            self.framebufferSize = size
+            self.latestFrame = image
+            self.frameTick &+= 1
+        }
+    }
+
+    public nonisolated func connection(
+        _ connection: VNCConnection,
+        didUpdateFramebuffer framebuffer: VNCFramebuffer,
+        x: UInt16, y: UInt16,
+        width: UInt16, height: UInt16
+    ) {
+        let image = framebuffer.cgImage
+        Task { @MainActor in
+            self.latestFrame = image
+            self.frameTick &+= 1
+        }
+    }
+
+    public nonisolated func connection(
+        _ connection: VNCConnection,
+        didUpdateCursor cursor: VNCCursor
+    ) {
+        let image = cursor.cgImage
+        let hotspot = CGPoint(x: Int(cursor.hotspot.x), y: Int(cursor.hotspot.y))
+        Task { @MainActor in
+            self.cursorImage = image
+            self.cursorHotspot = hotspot
+        }
+    }
+
+    @MainActor
+    private func applyStateChange(_ status: VNCConnection.Status, errorText: String?) {
+        switch status {
+        case .connecting:
+            self.status = .connecting
+        case .connected:
+            // .connected(size:) is driven by didCreateFramebuffer so we don't
+            // flash a zero-sized intermediate state.
+            break
+        case .disconnecting:
+            break
+        case .disconnected:
+            self.status = .disconnected(error: errorText)
+            self.connection?.delegate = nil
+            self.connection = nil
+            VNCLog.session.notice("Disconnected: \(errorText ?? "clean", privacy: .public)")
+        @unknown default:
+            break
+        }
+    }
+
+    @MainActor
+    private func provideCredential(for authType: VNCAuthenticationType) -> VNCCredential? {
+        status = .authenticating
+        if authType.requiresUsername {
+            return VNCUsernamePasswordCredential(
+                username: bookmark.username ?? "",
+                password: cachedPassword ?? ""
+            )
+        } else if authType.requiresPassword {
+            return VNCPasswordCredential(password: cachedPassword ?? "")
+        } else {
+            return nil
+        }
+    }
+}
