@@ -11,6 +11,7 @@
 		44EDBC2CE983865BD101A928 /* VNCClientApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D35590EA529EA78684061824 /* VNCClientApp.swift */; };
 		564EB914BD3F00103991E451 /* ServerListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C82DBFD1A488ED4D64AB96CB /* ServerListView.swift */; };
 		5C6FC4E6BD417DD0010894A1 /* AddServerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5929750E3ED8B55F3470B9F /* AddServerView.swift */; };
+		641ACC0C5ACD7079F0381BEB /* ConnectionChoreographyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9338A1D11D4422D8740BAE2 /* ConnectionChoreographyView.swift */; };
 		92A1960B400D82608905DA00 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F11224F033A3BC2362DBB93 /* RootView.swift */; };
 		A93C5C219E97EF14FAFF865E /* FloatingToolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFB3680463679237C51E52D2 /* FloatingToolbar.swift */; };
 		E98B34C58A1A18EF54A6BE5D /* SessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98AD23D0F2813DD35E5D2FEB /* SessionView.swift */; };
@@ -24,6 +25,7 @@
 		8FB25AB672D406C9D09DB6C6 /* VNCClient */ = {isa = PBXFileReference; lastKnownFileType = folder; name = VNCClient; path = .; sourceTree = SOURCE_ROOT; };
 		98AD23D0F2813DD35E5D2FEB /* SessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionView.swift; sourceTree = "<group>"; };
 		A5929750E3ED8B55F3470B9F /* AddServerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddServerView.swift; sourceTree = "<group>"; };
+		B9338A1D11D4422D8740BAE2 /* ConnectionChoreographyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionChoreographyView.swift; sourceTree = "<group>"; };
 		C1E8315A1CE3C81573A781A8 /* VNCClient.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = VNCClient.entitlements; sourceTree = "<group>"; };
 		C82DBFD1A488ED4D64AB96CB /* ServerListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerListView.swift; sourceTree = "<group>"; };
 		D15D963384401E9AF28C13E3 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -75,6 +77,7 @@
 		7452D5B60ED37DAE46F9C849 /* Components */ = {
 			isa = PBXGroup;
 			children = (
+				B9338A1D11D4422D8740BAE2 /* ConnectionChoreographyView.swift */,
 				FFB3680463679237C51E52D2 /* FloatingToolbar.swift */,
 			);
 			path = Components;
@@ -176,6 +179,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5C6FC4E6BD417DD0010894A1 /* AddServerView.swift in Sources */,
+				641ACC0C5ACD7079F0381BEB /* ConnectionChoreographyView.swift in Sources */,
 				A93C5C219E97EF14FAFF865E /* FloatingToolbar.swift in Sources */,
 				92A1960B400D82608905DA00 /* RootView.swift in Sources */,
 				564EB914BD3F00103991E451 /* ServerListView.swift in Sources */,

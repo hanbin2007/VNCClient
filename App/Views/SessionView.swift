@@ -18,33 +18,47 @@ struct SessionView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
+            Color.black.ignoresSafeArea()
+
             if let controller {
+                // Canvas fades in + scales up from 0.96 on first frame for a
+                // "reveal" moment rather than a sharp cut.
                 SessionContent(
                     controller: controller,
                     inputMode: $inputMode,
                     softKeyboardActive: $softKeyboardActive
                 )
+                .opacity(isConnected(controller) ? 1 : 0)
+                .scaleEffect(isConnected(controller) ? 1 : 0.96)
+                .blur(radius: isConnected(controller) ? 0 : 6)
+                .animation(.spring(response: 0.5, dampingFraction: 0.85),
+                           value: isConnected(controller))
 
-                FloatingToolbar(
-                    session: controller,
-                    inputMode: $inputMode,
-                    softKeyboardActive: $softKeyboardActive,
-                    onDisconnect: { controller.disconnect() },
-                    onPasteClipboard: pasteClipboard
-                )
-            } else {
-                ProgressView("Connecting to \(bookmark.displayName)…")
-            }
-
-            if let resolveError {
-                VStack(spacing: 12) {
-                    Image(systemName: "exclamationmark.triangle.fill").font(.largeTitle)
-                    Text(resolveError)
-                    Button("Retry") { Task { await startSession() } }
+                if isConnected(controller) {
+                    FloatingToolbar(
+                        session: controller,
+                        inputMode: $inputMode,
+                        softKeyboardActive: $softKeyboardActive,
+                        onDisconnect: { controller.disconnect() },
+                        onPasteClipboard: pasteClipboard
+                    )
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-                .padding()
-                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
-                .padding()
+
+                if !isConnected(controller) {
+                    ConnectionChoreographyView(
+                        status: controller.status,
+                        displayName: bookmark.displayName,
+                        onRetry: { Task { await startSession() } }
+                    )
+                    .transition(.opacity)
+                }
+            } else {
+                ConnectionChoreographyView(
+                    status: .connecting,
+                    displayName: bookmark.displayName,
+                    onRetry: { Task { await startSession() } }
+                )
             }
         }
         .navigationTitle(bookmark.displayName)
@@ -62,6 +76,11 @@ struct SessionView: View {
             lifecycle = nil
             CoordinatorRef.shared.reset()
         }
+    }
+
+    private func isConnected(_ controller: VNCSessionController) -> Bool {
+        if case .connected = controller.status { return true }
+        return false
     }
 
     // MARK: - Session wiring
