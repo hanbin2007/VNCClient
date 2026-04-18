@@ -31,6 +31,23 @@ struct FloatingToolbar: View {
                         y: committedOffset.height + dragOffset.height)
                 .position(x: geo.size.width / 2,
                           y: geo.size.height - 60)
+                .gesture(
+                    DragGesture()
+                        .onChanged { value in dragOffset = value.translation }
+                        .onEnded { value in
+                            // Clamp so the toolbar can't be dragged into a
+                            // corner it can't be retrieved from. A 60pt
+                            // inset keeps the center near the visible area
+                            // even in the worst rotation.
+                            let inset: CGFloat = 60
+                            let maxX = max(0, geo.size.width / 2 - inset)
+                            let minY = -(geo.size.height - 120)
+                            let maxY: CGFloat = 40
+                            committedOffset.width = min(maxX, max(-maxX, committedOffset.width + value.translation.width))
+                            committedOffset.height = min(maxY, max(minY, committedOffset.height + value.translation.height))
+                            dragOffset = .zero
+                        }
+                )
         }
         .ignoresSafeArea(.keyboard)
         .allowsHitTesting(true)
@@ -60,15 +77,6 @@ struct FloatingToolbar: View {
                 }
                 .shadow(color: .black.opacity(0.35), radius: 20, y: 8)
         }
-        .gesture(
-            DragGesture()
-                .onChanged { value in dragOffset = value.translation }
-                .onEnded { value in
-                    committedOffset.width += value.translation.width
-                    committedOffset.height += value.translation.height
-                    dragOffset = .zero
-                }
-        )
         .animation(.spring(response: 0.3, dampingFraction: 0.75), value: isExpanded)
     }
 
@@ -304,8 +312,9 @@ struct FloatingToolbar: View {
     // MARK: - Helpers
 
     private func sendCtrlAltDel() {
-        session.tapKey(.control) // placeholder — actual combo below
-        // Override: release any current modifiers, send combo, restore.
+        // Ctrl-Alt-Del is a secure attention sequence; release any
+        // toolbar-locked modifiers first so stacking (e.g., Shift-locked
+        // + CAD) doesn't produce unintended combos, then restore.
         let wasHolding = session.heldModifiers
         for m in wasHolding { session.releaseModifier(m) }
         session.holdModifier(.control)

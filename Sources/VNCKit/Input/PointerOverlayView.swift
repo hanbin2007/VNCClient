@@ -42,6 +42,10 @@ public final class PointerOverlayView: UIView {
     // Trackpad-mode virtual cursor state
     private var virtualCursor: CGPoint = .zero
     private var isDragging = false
+    /// Last framebuffer coord we forwarded during a drag — used to emit
+    /// a clean mouse-up if the drag is cancelled unexpectedly (scroll
+    /// view pinch taking over, phone call, etc.).
+    private var lastDragPoint: (x: UInt16, y: UInt16)?
 
     public init() {
         super.init(frame: .zero)
@@ -67,7 +71,11 @@ public final class PointerOverlayView: UIView {
         pan.minimumNumberOfTouches = 1
         pan.maximumNumberOfTouches = 1
         pan.addTarget(self, action: #selector(handlePan(_:)))
-        pan.require(toFail: singleTap)
+        // Deliberately do NOT require single-tap to fail — that would
+        // delay pan activation past the tap-recognition threshold (~10pt
+        // of movement), which makes the precision cursor pop in late.
+        // Touch-down is handled in `touchesBegan(_:with:)` to place the
+        // ghost immediately.
         pan.require(toFail: twoFingerTap)
         addGestureRecognizer(pan)
 
@@ -86,6 +94,33 @@ public final class PointerOverlayView: UIView {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
+
+    // MARK: - Immediate touch-down (precision cursor must not lag)
+
+    /// Show the precision ghost the instant a finger lands, before the
+    /// pan recognizer has decided it isn't a tap. `touchesBegan` fires
+    /// synchronously with the hit; pan gestures wait on their own
+    /// recognition threshold and would pop the ghost in late.
+    public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesBegan(touches, with: event)
+        guard inputMode == .touch, touches.count == 1, let touch = touches.first else { return }
+        precisionCursor.show(fingerInContent: touch.location(in: self))
+    }
+
+    public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesCancelled(touches, with: event)
+        releaseAnyStuckDrag()
+        precisionCursor.hide()
+    }
+
+    public override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesEnded(touches, with: event)
+        // If pan never committed, `handlePan(.ended)` won't fire — hide
+        // the ghost here. Tap recognizer still fires for the click.
+        if inputMode == .touch {
+            precisionCursor.hide()
+        }
+    }
 
     // MARK: - Gesture handlers
 
@@ -116,15 +151,14 @@ public final class PointerOverlayView: UIView {
         switch gr.state {
         case .began:
             isDragging = true
+            lastDragPoint = (fb.x, fb.y)
             UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
             session.sendMouse(button: .left, down: true, x: fb.x, y: fb.y)
         case .changed:
+            lastDragPoint = (fb.x, fb.y)
             session.sendPointerMove(x: fb.x, y: fb.y)
         case .ended, .cancelled, .failed:
-            if isDragging {
-                session.sendMouse(button: .left, down: false, x: fb.x, y: fb.y)
-                isDragging = false
-            }
+            releaseAnyStuckDrag()
         default:
             break
         }
@@ -135,19 +169,16 @@ public final class PointerOverlayView: UIView {
 
         switch inputMode {
         case .touch:
-            // Precision cursor: ghost hovers above finger. Cursor tracks the
-            // ghost; the click is committed at the ghost location on release.
+            // Precision cursor was already shown by touchesBegan; we just
+            // update its finger coord each movement. Click commits on
+            // release at the ghost location.
             let fingerContent = gr.location(in: self)
             switch gr.state {
-            case .began:
-                precisionCursor.show(fingerInContent: fingerContent)
-                if let fb = framebufferPoint(precisionCursor.targetPointInContent) {
-                    session.sendPointerMove(x: fb.x, y: fb.y)
-                }
-            case .changed:
+            case .began, .changed:
                 precisionCursor.update(fingerInContent: fingerContent)
                 if let fb = framebufferPoint(precisionCursor.targetPointInContent) {
                     session.sendPointerMove(x: fb.x, y: fb.y)
+                    if isDragging { lastDragPoint = (fb.x, fb.y) }
                 }
             case .ended:
                 let target = precisionCursor.targetPointInContent
@@ -160,6 +191,7 @@ public final class PointerOverlayView: UIView {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 }
             case .cancelled, .failed:
+                releaseAnyStuckDrag()
                 precisionCursor.hide()
             default:
                 break
@@ -213,8 +245,21 @@ public final class PointerOverlayView: UIView {
     }
 
     private func resetState() {
-        isDragging = false
+        releaseAnyStuckDrag()
         virtualCursor = CGPoint(x: framebufferSize.width / 2, y: framebufferSize.height / 2)
         precisionCursor.hide()
+    }
+
+    /// Emit a mouse-up if a long-press drag is in flight. Called on touch
+    /// cancellation, session swap, and gesture end paths — defensive
+    /// because a stranded mouse-down on the remote host is destructive
+    /// (cursor drags arbitrary windows until the user disconnects).
+    private func releaseAnyStuckDrag() {
+        guard isDragging else { return }
+        isDragging = false
+        if let session, let p = lastDragPoint {
+            session.sendMouse(button: .left, down: false, x: p.x, y: p.y)
+        }
+        lastDragPoint = nil
     }
 }

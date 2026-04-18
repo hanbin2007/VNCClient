@@ -164,34 +164,91 @@ private struct SessionContent: View {
             SessionCanvasRepresentable(inputMode: inputMode)
                 .ignoresSafeArea()
 
-            // Hidden text field that drives the soft keyboard. When
-            // `softKeyboardActive` is true, iPadOS raises the keyboard and
-            // user keystrokes flow through `onKeyPress` / `vncKeyboardForwarding`.
-            SoftKeyboardSink(isActive: $softKeyboardActive)
-                .allowsHitTesting(false)
-                .frame(width: 0, height: 0)
+            // Forward soft-keyboard text into the session. .onKeyPress
+            // only sees hardware events, so we need a UITextField that
+            // captures soft-keyboard insertions and ships them through.
+            SoftKeyboardSink(
+                isActive: $softKeyboardActive,
+                onText: { text in controller.sendText(text) },
+                onBackspace: { controller.tapKey(.delete) },
+                onReturn: { controller.tapKey(.return) }
+            )
+            .allowsHitTesting(false)
+            .frame(width: 0, height: 0)
         }
         .environment(controller)
         .vncKeyboardForwarding()
     }
 }
 
-/// Invisible text field that, when focused, brings up the soft keyboard.
-/// Keystrokes are captured by `.onKeyPress` on the enclosing view.
-private struct SoftKeyboardSink: View {
+/// Invisible UITextField proxy for soft-keyboard input. Intercepts
+/// insertText / deleteBackward / newline and forwards each event to the
+/// session without echoing a visible character locally.
+private struct SoftKeyboardSink: UIViewRepresentable {
     @Binding var isActive: Bool
-    @FocusState private var isFocused: Bool
-    @State private var buffer: String = ""
+    let onText: (String) -> Void
+    let onBackspace: () -> Void
+    let onReturn: () -> Void
 
-    var body: some View {
-        TextField("", text: $buffer)
-            .focused($isFocused)
-            .opacity(0)
-            .onChange(of: isActive) { _, newValue in
-                isFocused = newValue
-            }
-            .onChange(of: isFocused) { _, newValue in
-                if !newValue { isActive = false }
-            }
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onText: onText, onBackspace: onBackspace, onReturn: onReturn)
     }
+
+    func makeUIView(context: Context) -> _SoftKeyboardTextField {
+        let tf = _SoftKeyboardTextField(frame: .zero)
+        tf.handlers = context.coordinator
+        tf.autocorrectionType = .no
+        tf.spellCheckingType = .no
+        tf.smartDashesType = .no
+        tf.smartQuotesType = .no
+        tf.smartInsertDeleteType = .no
+        tf.autocapitalizationType = .none
+        tf.inlinePredictionType = .no
+        return tf
+    }
+
+    func updateUIView(_ tf: _SoftKeyboardTextField, context: Context) {
+        context.coordinator.onText = onText
+        context.coordinator.onBackspace = onBackspace
+        context.coordinator.onReturn = onReturn
+        if isActive, !tf.isFirstResponder {
+            _ = tf.becomeFirstResponder()
+        } else if !isActive, tf.isFirstResponder {
+            _ = tf.resignFirstResponder()
+        }
+    }
+
+    final class Coordinator {
+        var onText: (String) -> Void
+        var onBackspace: () -> Void
+        var onReturn: () -> Void
+        init(onText: @escaping (String) -> Void,
+             onBackspace: @escaping () -> Void,
+             onReturn: @escaping () -> Void) {
+            self.onText = onText
+            self.onBackspace = onBackspace
+            self.onReturn = onReturn
+        }
+    }
+}
+
+/// UITextField subclass whose insertText / deleteBackward route to the
+/// coordinator instead of mutating visible text.
+fileprivate final class _SoftKeyboardTextField: UITextField {
+    weak var handlers: SoftKeyboardSink.Coordinator?
+
+    override func insertText(_ text: String) {
+        if text == "\n" || text == "\r" {
+            handlers?.onReturn()
+        } else {
+            handlers?.onText(text)
+        }
+        // Suppress local echo.
+    }
+
+    override func deleteBackward() {
+        handlers?.onBackspace()
+    }
+
+    override var canBecomeFirstResponder: Bool { true }
 }
