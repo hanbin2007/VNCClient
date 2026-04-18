@@ -42,6 +42,11 @@ public final class VNCSessionController: NSObject {
     /// network blip that should trigger auto-reconnect.
     public private(set) var isUserInitiatedDisconnect = false
 
+    /// Set of modifier keys the user has locked on via the floating
+    /// toolbar. Each held modifier emits key-down when first locked and
+    /// key-up when released. Subsequent key events layer over these.
+    public private(set) var heldModifiers: Set<VNCKeyCode> = []
+
     public init(bookmark: ServerBookmark, credentialStore: CredentialStore = .init()) {
         self.bookmark = bookmark
         self.credentialStore = credentialStore
@@ -134,6 +139,41 @@ public final class VNCSessionController: NSObject {
             connection.keyDown(code)
             connection.keyUp(code)
         }
+    }
+
+    // MARK: - Sticky modifier locks
+
+    public func toggleModifierLock(_ keyCode: VNCKeyCode) {
+        if heldModifiers.contains(keyCode) {
+            releaseModifier(keyCode)
+        } else {
+            holdModifier(keyCode)
+        }
+    }
+
+    public func holdModifier(_ keyCode: VNCKeyCode) {
+        guard !heldModifiers.contains(keyCode) else { return }
+        heldModifiers.insert(keyCode)
+        connection?.keyDown(keyCode)
+    }
+
+    public func releaseModifier(_ keyCode: VNCKeyCode) {
+        guard heldModifiers.contains(keyCode) else { return }
+        heldModifiers.remove(keyCode)
+        connection?.keyUp(keyCode)
+    }
+
+    public func releaseAllModifiers() {
+        for m in heldModifiers { connection?.keyUp(m) }
+        heldModifiers.removeAll()
+    }
+
+    /// Tap the given key once, layered on top of any currently-locked
+    /// modifiers. Used by toolbar quick-keys (Esc, Tab, F-keys, etc.).
+    public func tapKey(_ keyCode: VNCKeyCode) {
+        guard let connection else { return }
+        connection.keyDown(keyCode)
+        connection.keyUp(keyCode)
     }
 
     // MARK: - Helpers
@@ -282,6 +322,7 @@ extension VNCSessionController: VNCConnectionDelegate {
             break
         case .disconnected:
             self.status = .disconnected(error: errorText)
+            self.heldModifiers.removeAll()
             self.connection?.delegate = nil
             self.connection = nil
             VNCLog.session.notice("Disconnected: \(errorText ?? "clean", privacy: .public)")

@@ -3,23 +3,35 @@ import VNCKit
 
 /// Active VNC session screen.
 ///
-/// Owns the session controller and background lifecycle coordinator. The
-/// view is keyed by bookmark id (see `RootView`) so switching bookmarks
-/// tears down and re-creates the entire view tree, preventing stale state.
+/// Owns the session controller and background lifecycle coordinator. Keyed
+/// by bookmark id so switching bookmarks tears down and re-creates the
+/// entire view tree, preventing stale state.
 struct SessionView: View {
     let bookmark: ServerBookmark
 
     @State private var controller: VNCSessionController?
     @State private var lifecycle: BackgroundLifecycleCoordinator?
     @State private var resolveError: String?
-    @State private var passwordPrompt: String?
-    @State private var enteredPassword = ""
+    @State private var inputMode: PointerOverlayView.InputMode = .touch
+    @State private var softKeyboardActive = false
     @Environment(\.modelContext) private var context
 
     var body: some View {
-        ZStack {
+        ZStack(alignment: .bottom) {
             if let controller {
-                SessionContent(controller: controller)
+                SessionContent(
+                    controller: controller,
+                    inputMode: $inputMode,
+                    softKeyboardActive: $softKeyboardActive
+                )
+
+                FloatingToolbar(
+                    session: controller,
+                    inputMode: $inputMode,
+                    softKeyboardActive: $softKeyboardActive,
+                    onDisconnect: { controller.disconnect() },
+                    onPasteClipboard: pasteClipboard
+                )
             } else {
                 ProgressView("Connecting to \(bookmark.displayName)…")
             }
@@ -37,7 +49,7 @@ struct SessionView: View {
         }
         .navigationTitle(bookmark.displayName)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { sessionToolbar }
+        .toolbar { statusToolbar }
         .task(id: bookmark.id) { await startSession() }
         .onChange(of: controller?.status) { _, newValue in
             guard case .disconnected = newValue else { return }
@@ -60,7 +72,6 @@ struct SessionView: View {
         let controller = VNCSessionController(bookmark: bookmark)
         self.controller = controller
 
-        // Register background lifecycle now that a live controller exists.
         let lifecycle = BackgroundLifecycleCoordinator(session: controller)
         self.lifecycle = lifecycle
         CoordinatorRef.shared.set(lifecycle)
@@ -71,25 +82,12 @@ struct SessionView: View {
         controller.connect()
     }
 
-    // MARK: - Toolbar
+    // MARK: - Status toolbar (navigation bar — minimal, everything else is floating)
 
     @ToolbarContentBuilder
-    private var sessionToolbar: some ToolbarContent {
+    private var statusToolbar: some ToolbarContent {
         ToolbarItem(placement: .navigation) {
             statusBadge
-        }
-        ToolbarItem(placement: .primaryAction) {
-            Menu {
-                Button("Send Ctrl-Alt-Del") { sendCtrlAltDel() }
-                Button("Paste from iPad Clipboard") { pasteClipboard() }
-                Divider()
-                Button("Disconnect", role: .destructive) {
-                    controller?.disconnect()
-                }
-            } label: {
-                Image(systemName: "ellipsis.circle")
-            }
-            .disabled(controller == nil)
         }
     }
 
@@ -127,29 +125,18 @@ struct SessionView: View {
         }
     }
 
-    // MARK: - Commands
-
-    private func sendCtrlAltDel() {
-        guard let c = controller else { return }
-        c.sendKey(.control, down: true)
-        c.sendKey(.option, down: true)
-        c.sendKey(.forwardDelete, down: true)
-        c.sendKey(.forwardDelete, down: false)
-        c.sendKey(.option, down: false)
-        c.sendKey(.control, down: false)
-    }
-
     private func pasteClipboard() {
         guard let c = controller, let str = UIPasteboard.general.string else { return }
         c.sendText(str)
     }
 }
 
-/// Inner view that takes a non-optional controller, so environment
-/// injection for the canvas is clean.
+/// Inner view that owns the canvas + hidden soft-keyboard sink. Takes a
+/// non-optional controller so environment injection is clean.
 private struct SessionContent: View {
     let controller: VNCSessionController
-    @State private var inputMode: PointerOverlayView.InputMode = .touch
+    @Binding var inputMode: PointerOverlayView.InputMode
+    @Binding var softKeyboardActive: Bool
 
     var body: some View {
         ZStack {
@@ -157,8 +144,35 @@ private struct SessionContent: View {
 
             SessionCanvasRepresentable(inputMode: inputMode)
                 .ignoresSafeArea()
+
+            // Hidden text field that drives the soft keyboard. When
+            // `softKeyboardActive` is true, iPadOS raises the keyboard and
+            // user keystrokes flow through `onKeyPress` / `vncKeyboardForwarding`.
+            SoftKeyboardSink(isActive: $softKeyboardActive)
+                .allowsHitTesting(false)
+                .frame(width: 0, height: 0)
         }
         .environment(controller)
         .vncKeyboardForwarding()
+    }
+}
+
+/// Invisible text field that, when focused, brings up the soft keyboard.
+/// Keystrokes are captured by `.onKeyPress` on the enclosing view.
+private struct SoftKeyboardSink: View {
+    @Binding var isActive: Bool
+    @FocusState private var isFocused: Bool
+    @State private var buffer: String = ""
+
+    var body: some View {
+        TextField("", text: $buffer)
+            .focused($isFocused)
+            .opacity(0)
+            .onChange(of: isActive) { _, newValue in
+                isFocused = newValue
+            }
+            .onChange(of: isFocused) { _, newValue in
+                if !newValue { isActive = false }
+            }
     }
 }
