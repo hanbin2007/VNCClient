@@ -20,7 +20,7 @@
 
 /* Begin PBXFileReference section */
 		3F11224F033A3BC2362DBB93 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
-		810DE373AF7C7EC52EC0ED4C /* VNCClient.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = VNCClient.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		810DE373AF7C7EC52EC0ED4C /* VNCClient.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = VNCClient.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		8793A1D7A8BBEA9B61AD4EEA /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		8FB25AB672D406C9D09DB6C6 /* VNCClient */ = {isa = PBXFileReference; lastKnownFileType = folder; name = VNCClient; path = .; sourceTree = SOURCE_ROOT; };
 		98AD23D0F2813DD35E5D2FEB /* SessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionView.swift; sourceTree = "<group>"; };
@@ -134,11 +134,6 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
-				TargetAttributes = {
-					C2B692AFE5737187C22205E5 = {
-						DevelopmentTeam = "";
-					};
-				};
 			};
 			buildConfigurationList = FA1685C69CC957DCD46B3733 /* Build configuration list for PBXProject "VNCClient" */;
 			developmentRegion = en;
@@ -197,6 +192,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = App/VNCClient.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DEVELOPMENT_TEAM = NCLY9ZGRMZ;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -343,6 +339,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = App/VNCClient.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DEVELOPMENT_TEAM = NCLY9ZGRMZ;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

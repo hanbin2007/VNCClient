@@ -47,6 +47,13 @@ public final class VNCSessionController: NSObject {
     /// key-up when released. Subsequent key events layer over these.
     public private(set) var heldModifiers: Set<VNCKeyCode> = []
 
+    /// Task that force-fails the session if the handshake doesn't
+    /// produce a framebuffer within `connectTimeout`. RoyalVNCKit can
+    /// silently stall when the TCP socket is closed mid-handshake by a
+    /// SOCKS proxy or firewall, never emitting a disconnected event.
+    private var connectTimeoutTask: Task<Void, Never>?
+    private let connectTimeout: Duration = .seconds(15)
+
     public init(bookmark: ServerBookmark, credentialStore: CredentialStore = .init()) {
         self.bookmark = bookmark
         self.credentialStore = credentialStore
@@ -95,6 +102,32 @@ public final class VNCSessionController: NSObject {
         self.connection = connection
         status = .connecting
         connection.connect()
+        armConnectTimeout()
+    }
+
+    /// Force-fail the session if we don't land in `.connected` within
+    /// `connectTimeout`. Guards against the SOCKS/firewall silent-close
+    /// path where RoyalVNCKit's socket closes without a state event.
+    private func armConnectTimeout() {
+        connectTimeoutTask?.cancel()
+        connectTimeoutTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            try? await Task.sleep(for: connectTimeout)
+            guard !Task.isCancelled else { return }
+            switch self.status {
+            case .connecting, .authenticating:
+                VNCLog.session.error("Connect timeout after \(String(describing: self.connectTimeout), privacy: .public)")
+                self.status = .disconnected(error: "Timed out — check host, port, and that no proxy is intercepting.")
+                self.connection?.disconnect()
+            default:
+                break
+            }
+        }
+    }
+
+    private func cancelConnectTimeout() {
+        connectTimeoutTask?.cancel()
+        connectTimeoutTask = nil
     }
 
     public func disconnect() {
@@ -264,6 +297,7 @@ extension VNCSessionController: VNCConnectionDelegate {
         let size = framebuffer.cgSize
         let image = framebuffer.cgImage
         Task { @MainActor in
+            self.cancelConnectTimeout()
             self.framebufferSize = size
             self.status = .connected(size: size)
             self.latestFrame = image
@@ -321,6 +355,7 @@ extension VNCSessionController: VNCConnectionDelegate {
         case .disconnecting:
             break
         case .disconnected:
+            self.cancelConnectTimeout()
             self.status = .disconnected(error: errorText)
             self.heldModifiers.removeAll()
             self.connection?.delegate = nil

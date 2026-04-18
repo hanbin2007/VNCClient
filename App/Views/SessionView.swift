@@ -176,8 +176,13 @@ private struct SessionContent: View {
             .allowsHitTesting(false)
             .frame(width: 0, height: 0)
         }
-        .environment(controller)
+        // Order matters: `.environment` must be applied LAST so it wraps
+        // the entire subtree (including `vncKeyboardForwarding`'s modifier
+        // view). Applied first, it only flows into the ZStack's direct
+        // children — the modifier is outside the scope and crashes with
+        // "No Observable object of type VNCSessionController found".
         .vncKeyboardForwarding()
+        .environment(controller)
     }
 }
 

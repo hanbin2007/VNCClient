@@ -11,8 +11,16 @@ public struct DiscoveredHost: Identifiable, Hashable, Sendable {
     public let serviceName: String
     public let endpoint: NWEndpoint
     public let txtRecord: [String: String]
+    /// IP string produced by `BonjourResolver`; when set it takes
+    /// precedence over deriving a name from the endpoint. Bonjour service
+    /// endpoints otherwise surface the service *instance* name (e.g.
+    /// "John's Mac") which is not a valid DNS hostname and triggers a
+    /// NoSuchRecord failure if fed into NWConnection.
+    public var resolvedHost: String?
+    public var resolvedPort: Int?
 
     public var displayHostName: String {
+        if let resolvedHost { return resolvedHost }
         switch endpoint {
         case let .hostPort(host, _):
             switch host {
@@ -33,6 +41,7 @@ public struct DiscoveredHost: Identifiable, Hashable, Sendable {
     }
 
     public var port: Int {
+        if let resolvedPort { return resolvedPort }
         if case let .hostPort(_, p) = endpoint {
             return Int(p.rawValue)
         }
@@ -43,11 +52,15 @@ public struct DiscoveredHost: Identifiable, Hashable, Sendable {
         id: String,
         serviceName: String,
         endpoint: NWEndpoint,
-        txtRecord: [String: String] = [:]
+        txtRecord: [String: String] = [:],
+        resolvedHost: String? = nil,
+        resolvedPort: Int? = nil
     ) {
         self.id = id
         self.serviceName = serviceName
         self.endpoint = endpoint
         self.txtRecord = txtRecord
+        self.resolvedHost = resolvedHost
+        self.resolvedPort = resolvedPort
     }
 }

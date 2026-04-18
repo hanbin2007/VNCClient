@@ -11,6 +11,8 @@ struct ServerListView: View {
     @State private var browser = BonjourBrowser()
     @State private var showingAdd = false
     @State private var pendingBonjourHost: DiscoveredHost?
+    @State private var resolvingHostID: String?
+    @State private var resolveError: String?
 
     var body: some View {
         List(selection: $selection) {
@@ -77,11 +79,7 @@ struct ServerListView: View {
         } else {
             ForEach(browser.hosts) { host in
                 Button {
-                    if let existing = bookmarkMatching(host) {
-                        selection = existing
-                    } else {
-                        pendingBonjourHost = host
-                    }
+                    handleBonjourTap(host)
                 } label: {
                     HStack {
                         Image(systemName: "display.and.arrow.down")
@@ -94,13 +92,16 @@ struct ServerListView: View {
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
-                        if bookmarkMatching(host) != nil {
+                        if resolvingHostID == host.id {
+                            ProgressView().controlSize(.small)
+                        } else if bookmarkMatching(host) != nil {
                             Image(systemName: "checkmark.circle.fill")
                                 .foregroundStyle(.green)
                         }
                     }
                 }
                 .buttonStyle(.plain)
+                .disabled(resolvingHostID != nil)
             }
         }
     }
@@ -126,6 +127,34 @@ struct ServerListView: View {
 
     private func bookmarkMatching(_ host: DiscoveredHost) -> ServerBookmark? {
         bookmarks.first { $0.bonjourServiceName == host.serviceName }
+    }
+
+    /// Resolve the Bonjour endpoint to a concrete IP:port *before* handing
+    /// a prefill to AddServerView. The Bonjour service name ("John's Mac")
+    /// isn't a resolvable DNS hostname, so letting it flow into the
+    /// connection layer produces a NoSuchRecord DNS failure.
+    private func handleBonjourTap(_ host: DiscoveredHost) {
+        if let existing = bookmarkMatching(host) {
+            selection = existing
+            return
+        }
+        resolveError = nil
+        resolvingHostID = host.id
+        Task {
+            defer { resolvingHostID = nil }
+            do {
+                let resolved = try await BonjourResolver.resolve(host)
+                var enriched = host
+                enriched.resolvedHost = resolved.host
+                enriched.resolvedPort = resolved.port
+                pendingBonjourHost = enriched
+            } catch {
+                VNCLog.discovery.error("Bonjour resolve failed: \(String(describing: error), privacy: .public)")
+                resolveError = "Couldn't resolve \(host.serviceName) — \(error.localizedDescription)"
+                // Fallback: present the form anyway so the user can enter an IP manually.
+                pendingBonjourHost = host
+            }
+        }
     }
 
     private func deleteBookmark(_ bookmark: ServerBookmark) {
