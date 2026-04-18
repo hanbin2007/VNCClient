@@ -94,6 +94,7 @@ public final class PointerOverlayView: UIView {
         let target = clickTarget(forTouch: gr.location(in: self))
         guard let fb = framebufferPoint(target) else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        precisionCursor.pulse(at: target)
         session.sendMouse(button: .left, down: true, x: fb.x, y: fb.y)
         session.sendMouse(button: .left, down: false, x: fb.x, y: fb.y)
     }
@@ -103,6 +104,7 @@ public final class PointerOverlayView: UIView {
         let target = clickTarget(forTouch: gr.location(in: self))
         guard let fb = framebufferPoint(target) else { return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        precisionCursor.pulse(at: target)
         session.sendMouse(button: .right, down: true, x: fb.x, y: fb.y)
         session.sendMouse(button: .right, down: false, x: fb.x, y: fb.y)
     }
@@ -152,6 +154,7 @@ public final class PointerOverlayView: UIView {
                 precisionCursor.hide()
                 guard let fb = framebufferPoint(target) else { return }
                 if !isDragging {
+                    precisionCursor.pulse(at: target)
                     session.sendMouse(button: .left, down: true, x: fb.x, y: fb.y)
                     session.sendMouse(button: .left, down: false, x: fb.x, y: fb.y)
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -193,10 +196,8 @@ public final class PointerOverlayView: UIView {
     private func clickTarget(forTouch touchPoint: CGPoint) -> CGPoint {
         switch inputMode {
         case .touch:
-            if precisionCursor.isShowing {
-                return precisionCursor.targetInSuper(of: self)
-            }
-            return touchPoint
+            // Precision cursor lives in this view's coord space already.
+            return precisionCursor.isShowing ? precisionCursor.targetPointInContent : touchPoint
         case .trackpad:
             return virtualCursor
         }

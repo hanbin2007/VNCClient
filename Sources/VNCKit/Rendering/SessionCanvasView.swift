@@ -102,6 +102,9 @@ public final class SessionCanvasUIView: UIView {
             fitToScreen(animated: false)
         }
 
+        // Forward remote OS cursor into the precision-cursor ghost.
+        pointerOverlay.precisionCursor.remoteCursorImage = session.cursorImage
+
         metalView.markFrameDirty()
     }
 
