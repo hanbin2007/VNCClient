@@ -256,6 +256,7 @@ public final class PointerOverlayView: UIView {
         // surface establishes it as the keyboard target. Defensive against
         // cases where `didMoveToWindow`'s deferred claim never stuck.
         claimKeyboardFocusIfNeeded()
+        VNCLog.input.debug("touchesBegan count=\(touches.count, privacy: .public) inputMode=\(String(describing: self.inputMode), privacy: .public) isDragging=\(self.isDragging ? "yes" : "no", privacy: .public)")
         guard inputMode == .touch, touches.count == 1, let touch = touches.first else { return }
         let p = touch.location(in: self)
         touchDownPoint = p
@@ -268,10 +269,12 @@ public final class PointerOverlayView: UIView {
         // in touchesEnded/Cancelled; if they dwell, the long-press fires
         // .began and we completeArming + set drag-active halo.
         precisionCursor.beginArming(duration: dragArmDuration)
+        VNCLog.input.debug("arm-begin at (\(Int(p.x), privacy: .public),\(Int(p.y), privacy: .public)) dur=\(self.dragArmDuration, privacy: .public)s")
     }
 
     public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         super.touchesCancelled(touches, with: event)
+        VNCLog.input.debug("touchesCancelled count=\(touches.count, privacy: .public) isDragging=\(self.isDragging ? "yes" : "no", privacy: .public)")
         releaseAnyStuckDrag()
         touchDownPoint = nil
         precisionCursor.cancelArming(animated: true)
@@ -280,6 +283,17 @@ public final class PointerOverlayView: UIView {
 
     public override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         super.touchesEnded(touches, with: event)
+        VNCLog.input.debug("touchesEnded count=\(touches.count, privacy: .public) isDragging=\(self.isDragging ? "yes" : "no", privacy: .public)")
+        // Belt-and-suspenders: if a long-press drag is in flight, make sure
+        // we emit the mouse-up even if `handleLongPress(.ended)` hasn't
+        // fired yet. A stranded mouse-down on the remote is destructive
+        // (the cursor keeps dragging arbitrary windows), so erring toward
+        // "release early" is safer than waiting for the gesture recognizer.
+        if isDragging {
+            VNCLog.input.notice("touchesEnded releasing stuck drag before gesture callback")
+            releaseAnyStuckDrag()
+            precisionCursor.setDragActive(false)
+        }
         touchDownPoint = nil
         if inputMode == .touch {
             precisionCursor.cancelArming(animated: true)
@@ -291,8 +305,15 @@ public final class PointerOverlayView: UIView {
 
     @objc private func handleSingleTap(_ gr: UITapGestureRecognizer) {
         let rawLoc = gr.location(in: self)
-        VNCLog.input.debug("singleTap raw=(\(Int(rawLoc.x), privacy: .public),\(Int(rawLoc.y), privacy: .public)) fbSize=\(Int(self.framebufferSize.width), privacy: .public)x\(Int(self.framebufferSize.height), privacy: .public) session=\(self.session != nil ? "set" : "nil", privacy: .public)")
+        VNCLog.input.debug("singleTap raw=(\(Int(rawLoc.x), privacy: .public),\(Int(rawLoc.y), privacy: .public)) isDragging=\(self.isDragging ? "yes" : "no", privacy: .public) fbSize=\(Int(self.framebufferSize.width), privacy: .public)x\(Int(self.framebufferSize.height), privacy: .public) session=\(self.session != nil ? "set" : "nil", privacy: .public)")
         guard let session else { return }
+        // A stray singleTap during an active drag would emit an extra
+        // down→up pair and confuse the server. UITap typically fails if
+        // the finger moves past its slop, but log + skip defensively.
+        guard !isDragging else {
+            VNCLog.input.notice("singleTap suppressed: drag already active")
+            return
+        }
         let target = rawLoc
         guard let fb = framebufferPoint(target) else {
             VNCLog.input.error("framebufferPoint returned nil — framebufferSize probably 0")
@@ -300,7 +321,6 @@ public final class PointerOverlayView: UIView {
         }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         precisionCursor.pulse(at: target)
-        VNCLog.input.debug("→ sendMouse left at \(fb.x, privacy: .public),\(fb.y, privacy: .public)")
         session.sendMouse(button: .left, down: true, x: fb.x, y: fb.y)
         session.sendMouse(button: .left, down: false, x: fb.x, y: fb.y)
         lastFBPoint = (fb.x, fb.y)
@@ -319,8 +339,12 @@ public final class PointerOverlayView: UIView {
 
     @objc private func handleLongPress(_ gr: UILongPressGestureRecognizer) {
         guard let session else { return }
-        let target = clickTarget(forTouch: gr.location(in: self))
-        guard let fb = framebufferPoint(target) else { return }
+        let rawLoc = gr.location(in: self)
+        let target = clickTarget(forTouch: rawLoc)
+        guard let fb = framebufferPoint(target) else {
+            VNCLog.input.error("longPress state=\(String(describing: gr.state), privacy: .public) DROPPED: framebufferPoint nil")
+            return
+        }
         switch gr.state {
         case .began:
             isDragging = true
@@ -329,15 +353,22 @@ public final class PointerOverlayView: UIView {
             UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
             precisionCursor.completeArming()
             precisionCursor.setDragActive(true)
+            VNCLog.input.debug("drag-begin raw=(\(Int(rawLoc.x), privacy: .public),\(Int(rawLoc.y), privacy: .public)) fb=(\(fb.x, privacy: .public),\(fb.y, privacy: .public)) → mask=left DOWN")
             session.sendMouse(button: .left, down: true, x: fb.x, y: fb.y)
         case .changed:
             lastDragPoint = (fb.x, fb.y)
             lastFBPoint = (fb.x, fb.y)
+            VNCLog.input.debug("drag-move(lp) raw=(\(Int(rawLoc.x), privacy: .public),\(Int(rawLoc.y), privacy: .public)) fb=(\(fb.x, privacy: .public),\(fb.y, privacy: .public)) mask=left")
             session.sendPointerMove(x: fb.x, y: fb.y)
-        case .ended, .cancelled, .failed:
+        case .ended:
+            VNCLog.input.debug("drag-end(lp.ended) fb=(\(fb.x, privacy: .public),\(fb.y, privacy: .public)) wasDragging=\(self.isDragging ? "yes" : "no", privacy: .public)")
             releaseAnyStuckDrag()
             precisionCursor.setDragActive(false)
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        case .cancelled, .failed:
+            VNCLog.input.notice("drag-end(lp.\(String(describing: gr.state), privacy: .public)) fb=(\(fb.x, privacy: .public),\(fb.y, privacy: .public)) wasDragging=\(self.isDragging ? "yes" : "no", privacy: .public)")
+            releaseAnyStuckDrag()
+            precisionCursor.setDragActive(false)
         default:
             break
         }
@@ -353,7 +384,10 @@ public final class PointerOverlayView: UIView {
             // threshold; once engaged the target floats 44pt above.
             let fingerContent = gr.location(in: self)
             switch gr.state {
-            case .began, .changed:
+            case .began:
+                VNCLog.input.debug("pan.began finger=(\(Int(fingerContent.x), privacy: .public),\(Int(fingerContent.y), privacy: .public)) isDragging=\(self.isDragging ? "yes" : "no", privacy: .public)")
+                fallthrough
+            case .changed:
                 // Once a drag is latched via long-press, the click target
                 // must stay under the finger for the rest of the gesture.
                 // Engaging the 44pt precision offset mid-drag would yank
@@ -374,13 +408,17 @@ public final class PointerOverlayView: UIView {
                 }
                 precisionCursor.update(fingerInContent: fingerContent)
                 if let fb = framebufferPoint(precisionCursor.targetPointInContent) {
+                    if isDragging {
+                        VNCLog.input.debug("drag-move(pan) fb=(\(fb.x, privacy: .public),\(fb.y, privacy: .public)) mask=left")
+                        lastDragPoint = (fb.x, fb.y)
+                    }
                     session.sendPointerMove(x: fb.x, y: fb.y)
                     lastFBPoint = (fb.x, fb.y)
-                    if isDragging { lastDragPoint = (fb.x, fb.y) }
                 }
             case .ended:
                 let wasPrecisionMove = precisionCursor.isPrecisionEngaged
                 let target = precisionCursor.targetPointInContent
+                VNCLog.input.debug("pan.ended finger=(\(Int(fingerContent.x), privacy: .public),\(Int(fingerContent.y), privacy: .public)) isDragging=\(self.isDragging ? "yes" : "no", privacy: .public) precision=\(wasPrecisionMove ? "yes" : "no", privacy: .public)")
                 precisionCursor.hide()
                 touchDownPoint = nil
                 guard let fb = framebufferPoint(target) else { return }
@@ -395,6 +433,7 @@ public final class PointerOverlayView: UIView {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 }
             case .cancelled, .failed:
+                VNCLog.input.notice("pan.\(String(describing: gr.state), privacy: .public) isDragging=\(self.isDragging ? "yes" : "no", privacy: .public) → releasing stuck drag")
                 releaseAnyStuckDrag()
                 touchDownPoint = nil
                 precisionCursor.hide()
@@ -568,11 +607,17 @@ public final class PointerOverlayView: UIView {
     /// cancellation, session swap, and gesture end paths — defensive
     /// because a stranded mouse-down on the remote host is destructive
     /// (cursor drags arbitrary windows until the user disconnects).
+    ///
+    /// Idempotent: guarded by `isDragging`, so multiple release paths
+    /// (touchesEnded + handleLongPress(.ended), etc.) won't double-emit.
     private func releaseAnyStuckDrag() {
         guard isDragging else { return }
         isDragging = false
         if let session, let p = lastDragPoint {
+            VNCLog.input.debug("drag-end releaseStuckDrag fb=(\(p.x, privacy: .public),\(p.y, privacy: .public)) → mask=none UP")
             session.sendMouse(button: .left, down: false, x: p.x, y: p.y)
+        } else {
+            VNCLog.input.notice("releaseStuckDrag: no session/lastDragPoint — skipping UP")
         }
         lastDragPoint = nil
     }

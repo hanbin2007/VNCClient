@@ -152,15 +152,22 @@ public final class VNCSessionController: NSObject {
     // MARK: - Input forwarding
 
     public func sendPointerMove(x: UInt16, y: UInt16) {
-        connection?.mouseMove(x: x, y: y)
+        guard let connection else {
+            VNCLog.input.error("sendPointerMove DROPPED: connection nil at \(x, privacy: .public),\(y, privacy: .public)")
+            return
+        }
+        VNCLog.input.debug("wire pointerMove at \(x, privacy: .public),\(y, privacy: .public)")
+        connection.mouseMove(x: x, y: y)
     }
 
     public func sendMouse(button: MouseButton, down: Bool, x: UInt16, y: UInt16) {
         guard let connection else {
-            VNCLog.session.error("sendMouse DROPPED: connection is nil (status=\(String(describing: self.status), privacy: .public))")
+            VNCLog.input.error("wire sendMouse DROPPED: connection nil btn=\(String(describing: button), privacy: .public) \(down ? "down" : "up", privacy: .public) at \(x, privacy: .public),\(y, privacy: .public)")
             return
         }
-        VNCLog.session.debug("sendMouse \(String(describing: button), privacy: .public) \(down ? "down" : "up", privacy: .public) at \(x, privacy: .public),\(y, privacy: .public)")
+        // Logged under input (not session) so drag traces correlate cleanly
+        // with the gesture-side breadcrumbs in PointerOverlayView.
+        VNCLog.input.debug("wire sendMouse \(String(describing: button), privacy: .public) \(down ? "DOWN" : "UP", privacy: .public) at \(x, privacy: .public),\(y, privacy: .public)")
         if down {
             connection.mouseButtonDown(button.rvnc, x: x, y: y)
         } else {
