@@ -173,8 +173,15 @@ private struct SessionContent: View {
                 onBackspace: { controller.tapKey(.delete) },
                 onReturn: { controller.tapKey(.return) }
             )
+            // UIKit refuses to make a 0×0 UITextField first responder, so
+            // the soft keyboard can't come up if the view has no area. A
+            // 1×1 fully transparent field positioned off-screen lets
+            // `becomeFirstResponder` succeed while remaining invisible.
+            .frame(width: 1, height: 1)
+            .opacity(0)
             .allowsHitTesting(false)
-            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+            .offset(x: -1000, y: -1000)
         }
         // Order matters: `.environment` must be applied LAST so it wraps
         // the entire subtree (including `vncKeyboardForwarding`'s modifier

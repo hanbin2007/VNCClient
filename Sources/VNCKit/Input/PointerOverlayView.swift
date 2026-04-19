@@ -46,6 +46,14 @@ public final class PointerOverlayView: UIView {
     /// a clean mouse-up if the drag is cancelled unexpectedly (scroll
     /// view pinch taking over, phone call, etc.).
     private var lastDragPoint: (x: UInt16, y: UInt16)?
+    /// Where the current single-finger touch began, in content coords.
+    /// Used to measure how far the finger has moved so we only switch to
+    /// "precision ghost above finger" once the user is clearly dragging.
+    private var touchDownPoint: CGPoint?
+    /// Movement threshold in points before we engage precision mode.
+    /// 12pt ≈ 1/6 of Apple's 44pt touch target — enough to distinguish a
+    /// deliberate drag from finger jitter on a tap.
+    private let precisionEngageThreshold: CGFloat = 12
 
     public init() {
         super.init(frame: .zero)
@@ -104,19 +112,24 @@ public final class PointerOverlayView: UIView {
     public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         super.touchesBegan(touches, with: event)
         guard inputMode == .touch, touches.count == 1, let touch = touches.first else { return }
-        precisionCursor.show(fingerInContent: touch.location(in: self))
+        let p = touch.location(in: self)
+        touchDownPoint = p
+        // Show cursor at finger position WITHOUT offset. Precision offset
+        // kicks in only after the user starts dragging past the engage
+        // threshold — that way a plain tap clicks exactly at the finger.
+        precisionCursor.show(fingerInContent: p)
     }
 
     public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         super.touchesCancelled(touches, with: event)
         releaseAnyStuckDrag()
+        touchDownPoint = nil
         precisionCursor.hide()
     }
 
     public override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         super.touchesEnded(touches, with: event)
-        // If pan never committed, `handlePan(.ended)` won't fire — hide
-        // the ghost here. Tap recognizer still fires for the click.
+        touchDownPoint = nil
         if inputMode == .touch {
             precisionCursor.hide()
         }
@@ -126,7 +139,10 @@ public final class PointerOverlayView: UIView {
 
     @objc private func handleSingleTap(_ gr: UITapGestureRecognizer) {
         guard let session else { return }
-        let target = clickTarget(forTouch: gr.location(in: self))
+        // Plain tap always lands at the finger — regardless of whether the
+        // precision ghost was briefly showing, if the user didn't drag,
+        // they expect a direct click at the tapped spot.
+        let target = gr.location(in: self)
         guard let fb = framebufferPoint(target) else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         precisionCursor.pulse(at: target)
@@ -136,7 +152,7 @@ public final class PointerOverlayView: UIView {
 
     @objc private func handleTwoFingerTap(_ gr: UITapGestureRecognizer) {
         guard let session else { return }
-        let target = clickTarget(forTouch: gr.location(in: self))
+        let target = gr.location(in: self)
         guard let fb = framebufferPoint(target) else { return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         precisionCursor.pulse(at: target)
@@ -169,22 +185,35 @@ public final class PointerOverlayView: UIView {
 
         switch inputMode {
         case .touch:
-            // Precision cursor was already shown by touchesBegan; we just
-            // update its finger coord each movement. Click commits on
-            // release at the ghost location.
+            // touchesBegan already placed the cursor under the finger with
+            // NO offset. On each move, check if we've crossed the engage
+            // threshold; once engaged the target floats 44pt above.
             let fingerContent = gr.location(in: self)
             switch gr.state {
             case .began, .changed:
+                if !precisionCursor.isPrecisionEngaged,
+                   let origin = touchDownPoint {
+                    let dx = fingerContent.x - origin.x
+                    let dy = fingerContent.y - origin.y
+                    if (dx * dx + dy * dy).squareRoot() >= precisionEngageThreshold {
+                        precisionCursor.engagePrecision()
+                    }
+                }
                 precisionCursor.update(fingerInContent: fingerContent)
                 if let fb = framebufferPoint(precisionCursor.targetPointInContent) {
                     session.sendPointerMove(x: fb.x, y: fb.y)
                     if isDragging { lastDragPoint = (fb.x, fb.y) }
                 }
             case .ended:
+                let wasPrecisionMove = precisionCursor.isPrecisionEngaged
                 let target = precisionCursor.targetPointInContent
                 precisionCursor.hide()
+                touchDownPoint = nil
                 guard let fb = framebufferPoint(target) else { return }
-                if !isDragging {
+                // Only commit a click on pan-end if the user actually
+                // engaged precision (dragged). Plain taps are handled by
+                // handleSingleTap and MUST NOT double-fire here.
+                if !isDragging, wasPrecisionMove {
                     precisionCursor.pulse(at: target)
                     session.sendMouse(button: .left, down: true, x: fb.x, y: fb.y)
                     session.sendMouse(button: .left, down: false, x: fb.x, y: fb.y)
@@ -192,6 +221,7 @@ public final class PointerOverlayView: UIView {
                 }
             case .cancelled, .failed:
                 releaseAnyStuckDrag()
+                touchDownPoint = nil
                 precisionCursor.hide()
             default:
                 break

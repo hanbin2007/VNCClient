@@ -21,6 +21,11 @@ public final class PrecisionCursorLayer: UIView {
 
     public var zoomScale: CGFloat = 1 { didSet { setNeedsLayout() } }
     public private(set) var isShowing = false
+    /// When false, the ghost sits directly under the finger (no offset) —
+    /// used for initial touch-down so a quick tap lands at the finger.
+    /// Transitions to true once the finger has moved past the engage
+    /// threshold; target then floats to `offsetScreenPoints` above finger.
+    public private(set) var isPrecisionEngaged = false
 
     /// Server-reported cursor. Takes precedence over the fallback arrow
     /// when non-nil.
@@ -96,7 +101,8 @@ public final class PrecisionCursorLayer: UIView {
 
     public func show(fingerInContent finger: CGPoint) {
         fingerPointInContent = finger
-        targetPointInContent = offsetTarget(from: finger)
+        isPrecisionEngaged = false
+        targetPointInContent = finger // no offset on initial touch-down
         if !isShowing {
             isShowing = true
             setNeedsLayout()
@@ -108,13 +114,29 @@ public final class PrecisionCursorLayer: UIView {
 
     public func update(fingerInContent finger: CGPoint) {
         fingerPointInContent = finger
-        targetPointInContent = offsetTarget(from: finger)
+        targetPointInContent = isPrecisionEngaged ? offsetTarget(from: finger) : finger
         setNeedsLayout()
+    }
+
+    /// Flip the ghost into "precision" mode where the target floats above
+    /// the finger. Called once the finger has travelled past the engage
+    /// threshold — a single tap never engages, so plain taps land at the
+    /// finger position.
+    public func engagePrecision() {
+        guard !isPrecisionEngaged else { return }
+        isPrecisionEngaged = true
+        targetPointInContent = offsetTarget(from: fingerPointInContent)
+        UIView.animate(withDuration: 0.18, delay: 0,
+                       options: [.curveEaseOut, .beginFromCurrentState]) {
+            self.setNeedsLayout()
+            self.layoutIfNeeded()
+        }
     }
 
     public func showTrackpad(targetInContent target: CGPoint) {
         fingerPointInContent = target
         targetPointInContent = target
+        isPrecisionEngaged = false
         if !isShowing {
             isShowing = true
             setNeedsLayout()
@@ -126,6 +148,7 @@ public final class PrecisionCursorLayer: UIView {
 
     public func hide() {
         isShowing = false
+        isPrecisionEngaged = false
         fadeOut()
     }
 
