@@ -16,7 +16,11 @@ import SwiftUI
 /// ```
 ///
 /// Zoom/pan ergonomics:
-/// - Two-finger pan scrolls the canvas.
+/// - Two-finger pan at fit scale → remote mouse-wheel scroll (handled by
+///   the overlay's scrollPan). Two-finger pan when zoomed in → canvas
+///   pan (handled by the scroll view's native pan). Hand-off is governed
+///   by `scrollView.panGestureRecognizer.require(toFail: overlay.scrollPan)`
+///   plus the overlay's `shouldBegin` delegate.
 /// - Pinch zooms (0.5x–4x). Double-tap toggles between fit and 2x.
 /// - One-finger pan is handled by the pointer overlay, not the scroll view.
 @MainActor
@@ -66,6 +70,19 @@ public final class SessionCanvasUIView: UIView {
 
         pointerOverlay.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(pointerOverlay)
+        pointerOverlay.enclosingScrollView = scrollView
+
+        // When fit-zoomed, the overlay's 2-finger scrollPan wins and emits
+        // mouse-wheel events; the scroll view has nothing to pan. When
+        // zoomed in, the overlay's scrollPan refuses to begin (via its
+        // `shouldBegin` delegate), and the scroll view's pan takes over.
+        // The require(toFail:) below serializes the two: scroll view
+        // starts only after our scrollPan has failed.
+        if let overlayScrollPan = pointerOverlay.gestureRecognizers?.first(where: {
+            ($0 as? UIPanGestureRecognizer)?.minimumNumberOfTouches == 2
+        }) {
+            scrollView.panGestureRecognizer.require(toFail: overlayScrollPan)
+        }
 
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: topAnchor),

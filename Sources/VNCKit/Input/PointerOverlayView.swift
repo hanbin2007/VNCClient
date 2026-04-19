@@ -6,7 +6,12 @@ import UIKit
 ///
 /// Gesture arbitration with the enclosing UIScrollView:
 /// - Single-finger pan stays here (precision cursor movement / drag).
-/// - Two-finger pan is claimed by the scroll view to pan the zoomed canvas.
+/// - Two-finger pan is mode-dependent:
+///   • At fit-to-screen zoom (nothing to pan locally), it is translated
+///     into VNC mouse-wheel events at the last-known cursor point.
+///   • When zoomed in (contentSize > viewport), the enclosing scroll view
+///     wins and pans the canvas. `scrollViewShouldBeginPanning` below
+///     decides the hand-off so both gestures can coexist.
 /// - Pinch is claimed by the scroll view for zoom.
 /// - Taps stay here.
 ///
@@ -37,7 +42,13 @@ public final class PointerOverlayView: UIView {
     private let twoFingerTap = UITapGestureRecognizer()
     private let longPress = UILongPressGestureRecognizer()
     private let pan = UIPanGestureRecognizer()
+    private let scrollPan = UIPanGestureRecognizer()
     private let hover = UIHoverGestureRecognizer()
+
+    /// Weak back-pointer to the enclosing scroll view; used to decide
+    /// whether a two-finger drag belongs to canvas pan (zoomed in) or
+    /// remote wheel (fit). Wired by `SessionCanvasUIView` on setup.
+    public weak var enclosingScrollView: UIScrollView?
 
     // Trackpad-mode virtual cursor state
     private var virtualCursor: CGPoint = .zero
@@ -54,6 +65,34 @@ public final class PointerOverlayView: UIView {
     /// 12pt ≈ 1/6 of Apple's 44pt touch target — enough to distinguish a
     /// deliberate drag from finger jitter on a tap.
     private let precisionEngageThreshold: CGFloat = 12
+    /// How long a single-finger press must be stationary before the
+    /// drag-arm completes and a mouse-down is latched. Tuned to feel
+    /// snappy — anything longer reads as "laggy" on iPad.
+    private let dragArmDuration: TimeInterval = 0.28
+    /// Finger-travel budget allowed during the arming window. If the
+    /// user moves farther than this before arming completes, arming is
+    /// aborted and the gesture is treated as a pan, not a drag.
+    private let dragArmMovementBudget: CGFloat = 10
+
+    // Two-finger wheel-scroll state.
+    /// Accumulated vertical/horizontal translation since the last wheel
+    /// step emission. Reset on each gesture .began.
+    private var scrollAccumulator: CGSize = .zero
+    /// Points of finger travel that map to one wheel-tick. Calibrated
+    /// so a natural 2-finger flick produces ~3–6 wheel clicks, matching
+    /// macOS trackpad feel.
+    private let wheelPointsPerStep: CGFloat = 18
+    /// Last framebuffer point we forwarded to the remote. Wheel events
+    /// target this — matches the mouse model ("scroll under cursor").
+    private var lastFBPoint: (x: UInt16, y: UInt16)?
+    /// Whether the current 2-finger pan is being treated as a remote
+    /// scroll. Decided at .began based on zoom state.
+    private var wheelModeActive = false
+
+    // Haptic engines for wheel ticks. Prepared on-demand because
+    // UISelectionFeedbackGenerator is significantly cheaper to fire
+    // repeatedly than an UIImpactFeedbackGenerator at 30+Hz.
+    private let wheelHaptic = UISelectionFeedbackGenerator()
 
     public init() {
         super.init(frame: .zero)
@@ -72,7 +111,12 @@ public final class PointerOverlayView: UIView {
         addGestureRecognizer(twoFingerTap)
         singleTap.require(toFail: twoFingerTap)
 
-        longPress.minimumPressDuration = 0.35
+        // UILongPress still drives the drag-begin callback itself, but we
+        // use `dragArmDuration` so it fires in sync with the arming-ring
+        // animation the user is watching. Allowed motion is kept tight so
+        // an accidental brush doesn't latch a drag on top of a tap.
+        longPress.minimumPressDuration = dragArmDuration
+        longPress.allowableMovement = dragArmMovementBudget
         longPress.addTarget(self, action: #selector(handleLongPress(_:)))
         addGestureRecognizer(longPress)
 
@@ -87,8 +131,22 @@ public final class PointerOverlayView: UIView {
         pan.require(toFail: twoFingerTap)
         addGestureRecognizer(pan)
 
+        scrollPan.minimumNumberOfTouches = 2
+        scrollPan.maximumNumberOfTouches = 2
+        scrollPan.addTarget(self, action: #selector(handleScrollPan(_:)))
+        // Two-finger tap should win over pan when the user just taps —
+        // pan only fires after measurable translation, so this is mostly
+        // defensive but it avoids a stray wheel tick on a right-click.
+        scrollPan.require(toFail: twoFingerTap)
+        addGestureRecognizer(scrollPan)
+
         hover.addTarget(self, action: #selector(handleHover(_:)))
         addGestureRecognizer(hover)
+
+        // Delegate governs simultaneous recognition and wheel/pan hand-off.
+        for gr in [pan, scrollPan, longPress, singleTap, twoFingerTap] as [UIGestureRecognizer] {
+            gr.delegate = self
+        }
 
         addInteraction(UIPointerInteraction(delegate: nil))
 
@@ -118,12 +176,18 @@ public final class PointerOverlayView: UIView {
         // kicks in only after the user starts dragging past the engage
         // threshold — that way a plain tap clicks exactly at the finger.
         precisionCursor.show(fingerInContent: p)
+        // Start the arming ring in lock-step with UILongPressGestureRecognizer.
+        // If the user taps/lifts before dragArmDuration, cancelArming runs
+        // in touchesEnded/Cancelled; if they dwell, the long-press fires
+        // .began and we completeArming + set drag-active halo.
+        precisionCursor.beginArming(duration: dragArmDuration)
     }
 
     public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         super.touchesCancelled(touches, with: event)
         releaseAnyStuckDrag()
         touchDownPoint = nil
+        precisionCursor.cancelArming(animated: true)
         precisionCursor.hide()
     }
 
@@ -131,6 +195,7 @@ public final class PointerOverlayView: UIView {
         super.touchesEnded(touches, with: event)
         touchDownPoint = nil
         if inputMode == .touch {
+            precisionCursor.cancelArming(animated: true)
             precisionCursor.hide()
         }
     }
@@ -151,6 +216,7 @@ public final class PointerOverlayView: UIView {
         VNCLog.input.debug("→ sendMouse left at \(fb.x, privacy: .public),\(fb.y, privacy: .public)")
         session.sendMouse(button: .left, down: true, x: fb.x, y: fb.y)
         session.sendMouse(button: .left, down: false, x: fb.x, y: fb.y)
+        lastFBPoint = (fb.x, fb.y)
     }
 
     @objc private func handleTwoFingerTap(_ gr: UITapGestureRecognizer) {
@@ -161,6 +227,7 @@ public final class PointerOverlayView: UIView {
         precisionCursor.pulse(at: target)
         session.sendMouse(button: .right, down: true, x: fb.x, y: fb.y)
         session.sendMouse(button: .right, down: false, x: fb.x, y: fb.y)
+        lastFBPoint = (fb.x, fb.y)
     }
 
     @objc private func handleLongPress(_ gr: UILongPressGestureRecognizer) {
@@ -171,13 +238,19 @@ public final class PointerOverlayView: UIView {
         case .began:
             isDragging = true
             lastDragPoint = (fb.x, fb.y)
+            lastFBPoint = (fb.x, fb.y)
             UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+            precisionCursor.completeArming()
+            precisionCursor.setDragActive(true)
             session.sendMouse(button: .left, down: true, x: fb.x, y: fb.y)
         case .changed:
             lastDragPoint = (fb.x, fb.y)
+            lastFBPoint = (fb.x, fb.y)
             session.sendPointerMove(x: fb.x, y: fb.y)
         case .ended, .cancelled, .failed:
             releaseAnyStuckDrag()
+            precisionCursor.setDragActive(false)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
         default:
             break
         }
@@ -198,13 +271,21 @@ public final class PointerOverlayView: UIView {
                    let origin = touchDownPoint {
                     let dx = fingerContent.x - origin.x
                     let dy = fingerContent.y - origin.y
-                    if (dx * dx + dy * dy).squareRoot() >= precisionEngageThreshold {
+                    let distance = (dx * dx + dy * dy).squareRoot()
+                    if distance >= precisionEngageThreshold {
+                        // Any precision movement means the user is panning,
+                        // not arming a drag — kill the ring so it doesn't
+                        // keep sweeping during a cursor move.
+                        if !isDragging {
+                            precisionCursor.cancelArming(animated: true)
+                        }
                         precisionCursor.engagePrecision()
                     }
                 }
                 precisionCursor.update(fingerInContent: fingerContent)
                 if let fb = framebufferPoint(precisionCursor.targetPointInContent) {
                     session.sendPointerMove(x: fb.x, y: fb.y)
+                    lastFBPoint = (fb.x, fb.y)
                     if isDragging { lastDragPoint = (fb.x, fb.y) }
                 }
             case .ended:
@@ -220,6 +301,7 @@ public final class PointerOverlayView: UIView {
                     precisionCursor.pulse(at: target)
                     session.sendMouse(button: .left, down: true, x: fb.x, y: fb.y)
                     session.sendMouse(button: .left, down: false, x: fb.x, y: fb.y)
+                    lastFBPoint = (fb.x, fb.y)
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 }
             case .cancelled, .failed:
@@ -242,14 +324,116 @@ public final class PointerOverlayView: UIView {
             precisionCursor.showTrackpad(targetInContent: virtualCursor)
             if let fb = framebufferPoint(virtualCursor) {
                 session.sendPointerMove(x: fb.x, y: fb.y)
+                lastFBPoint = (fb.x, fb.y)
             }
         }
+    }
+
+    /// Two-finger pan → remote mouse wheel, but only when there is nothing
+    /// to pan locally. When zoomed in, we bail and let the enclosing
+    /// `UIScrollView` take the gesture instead — that way zoomed canvas
+    /// panning still works with 2 fingers without inventing a 3-finger
+    /// gesture users would never discover.
+    @objc private func handleScrollPan(_ gr: UIPanGestureRecognizer) {
+        guard let session else { return }
+
+        switch gr.state {
+        case .began:
+            // `gestureRecognizerShouldBegin` below only permits this to
+            // transition to .began when wheel mode is appropriate, so by
+            // the time we get here the decision is already made.
+            wheelModeActive = true
+            scrollAccumulator = .zero
+            // Cancel any in-flight precision-cursor/arming state — the
+            // user has switched intent to scrolling.
+            precisionCursor.cancelArming(animated: true)
+            if inputMode == .touch, !isDragging {
+                precisionCursor.hide()
+                touchDownPoint = nil
+            }
+            wheelHaptic.prepare()
+
+        case .changed:
+            guard wheelModeActive else { return }
+            let t = gr.translation(in: self)
+            gr.setTranslation(.zero, in: self)
+            scrollAccumulator.width += t.x
+            scrollAccumulator.height += t.y
+            emitWheelSteps(at: wheelAnchorPoint(for: gr), session: session)
+
+        case .ended, .cancelled, .failed:
+            if wheelModeActive {
+                // Flush any residual fractional delta so a slow partial
+                // scroll still produces one tick of response. Feels more
+                // responsive than silently discarding the remainder.
+                emitWheelSteps(at: wheelAnchorPoint(for: gr), session: session)
+            }
+            wheelModeActive = false
+            scrollAccumulator = .zero
+
+        default: break
+        }
+    }
+
+    /// Where to pin wheel events. Prefer the last-known cursor position
+    /// (so scroll goes to the window the user last clicked / moved over),
+    /// falling back to the gesture midpoint so first-time scroll still
+    /// targets something reasonable.
+    private func wheelAnchorPoint(for gr: UIPanGestureRecognizer) -> (x: UInt16, y: UInt16) {
+        if let p = lastFBPoint { return p }
+        guard gr.numberOfTouches >= 2 else {
+            return framebufferPoint(gr.location(in: self))
+                ?? (UInt16(framebufferSize.width / 2), UInt16(framebufferSize.height / 2))
+        }
+        let p1 = gr.location(ofTouch: 0, in: self)
+        let p2 = gr.location(ofTouch: 1, in: self)
+        let mid = CGPoint(x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2)
+        return framebufferPoint(mid)
+            ?? (UInt16(framebufferSize.width / 2), UInt16(framebufferSize.height / 2))
+    }
+
+    /// Drain the scroll accumulator into concrete wheel-step events. Uses
+    /// a natural-scroll convention: finger moves DOWN → content moves
+    /// down → wheel up (matches iOS default).
+    private func emitWheelSteps(at anchor: (x: UInt16, y: UInt16), session: VNCSessionController) {
+        var emitted = 0
+        while scrollAccumulator.height >= wheelPointsPerStep {
+            session.sendWheel(.up, x: anchor.x, y: anchor.y, steps: 1)
+            scrollAccumulator.height -= wheelPointsPerStep
+            emitted += 1
+        }
+        while scrollAccumulator.height <= -wheelPointsPerStep {
+            session.sendWheel(.down, x: anchor.x, y: anchor.y, steps: 1)
+            scrollAccumulator.height += wheelPointsPerStep
+            emitted += 1
+        }
+        while scrollAccumulator.width >= wheelPointsPerStep {
+            session.sendWheel(.left, x: anchor.x, y: anchor.y, steps: 1)
+            scrollAccumulator.width -= wheelPointsPerStep
+            emitted += 1
+        }
+        while scrollAccumulator.width <= -wheelPointsPerStep {
+            session.sendWheel(.right, x: anchor.x, y: anchor.y, steps: 1)
+            scrollAccumulator.width += wheelPointsPerStep
+            emitted += 1
+        }
+        if emitted > 0 { wheelHaptic.selectionChanged() }
+    }
+
+    /// True when we should translate 2-finger pan into remote wheel events.
+    /// False when the canvas is visibly larger than the viewport — in that
+    /// case the user is better served by the scroll view panning locally.
+    private func shouldSendWheelEvents() -> Bool {
+        guard let sv = enclosingScrollView else { return true }
+        // 0.5pt tolerance absorbs fit-scale floating point fuzz.
+        return sv.zoomScale <= sv.minimumZoomScale + 0.5 / max(framebufferSize.width, 1)
     }
 
     @objc private func handleHover(_ gr: UIHoverGestureRecognizer) {
         guard let session else { return }
         guard let fb = framebufferPoint(gr.location(in: self)) else { return }
         session.sendPointerMove(x: fb.x, y: fb.y)
+        lastFBPoint = (fb.x, fb.y)
     }
 
     // MARK: - Coordinate helpers
@@ -280,6 +464,11 @@ public final class PointerOverlayView: UIView {
     private func resetState() {
         releaseAnyStuckDrag()
         virtualCursor = CGPoint(x: framebufferSize.width / 2, y: framebufferSize.height / 2)
+        lastFBPoint = nil
+        scrollAccumulator = .zero
+        wheelModeActive = false
+        precisionCursor.cancelArming(animated: false)
+        precisionCursor.setDragActive(false)
         precisionCursor.hide()
     }
 
@@ -294,5 +483,37 @@ public final class PointerOverlayView: UIView {
             session.sendMouse(button: .left, down: false, x: p.x, y: p.y)
         }
         lastDragPoint = nil
+    }
+}
+
+// MARK: - UIGestureRecognizerDelegate
+
+extension PointerOverlayView: UIGestureRecognizerDelegate {
+    /// Gate the 2-finger scroll pan: it only starts when we've decided
+    /// the canvas has nothing to pan locally. When zoomed in the scroll
+    /// view's own pan wins, which is exactly what the user expects.
+    public override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer === scrollPan {
+            return shouldSendWheelEvents()
+        }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    }
+
+    /// Allow long-press and single-finger pan to track the same touch
+    /// simultaneously. Without this, iOS picks one and the drag ends up
+    /// either (a) tracking finger movement but skipping the mouse-down,
+    /// or (b) latching a mouse-down that never follows the finger.
+    public func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+    ) -> Bool {
+        let pair: Set<ObjectIdentifier> = [ObjectIdentifier(gestureRecognizer), ObjectIdentifier(other)]
+        let longPressID = ObjectIdentifier(longPress)
+        let panID = ObjectIdentifier(pan)
+        if pair.contains(longPressID) && pair.contains(panID) { return true }
+        // Coexist with scroll view's own pinch so pinch-to-zoom still
+        // works if the user pinches during a 2-finger pan.
+        if gestureRecognizer === scrollPan, other is UIPinchGestureRecognizer { return true }
+        return false
     }
 }
