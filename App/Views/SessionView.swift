@@ -253,6 +253,7 @@ fileprivate final class _SoftKeyboardTextField: UITextField {
     weak var handlers: SoftKeyboardSink.Coordinator?
 
     override func insertText(_ text: String) {
+        VNCLog.input.debug("SoftKb insertText='\(text, privacy: .public)' FR=\(self.isFirstResponder ? "yes" : "no", privacy: .public)")
         if text == "\n" || text == "\r" {
             handlers?.onReturn()
         } else {
@@ -262,7 +263,20 @@ fileprivate final class _SoftKeyboardTextField: UITextField {
     }
 
     override func deleteBackward() {
+        VNCLog.input.debug("SoftKb deleteBackward FR=\(self.isFirstResponder ? "yes" : "no", privacy: .public)")
         handlers?.onBackspace()
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let ok = super.becomeFirstResponder()
+        VNCLog.input.debug("SoftKb becomeFR → \(ok ? "true" : "false", privacy: .public)")
+        return ok
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let ok = super.resignFirstResponder()
+        VNCLog.input.debug("SoftKb resignFR → \(ok ? "true" : "false", privacy: .public)")
+        return ok
     }
 
     // UIKit only dispatches `deleteBackward` when the field "has text to
