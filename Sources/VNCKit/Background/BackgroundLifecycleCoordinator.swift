@@ -83,22 +83,21 @@ public final class BackgroundLifecycleCoordinator {
     }
 
     private func handleDidEnterBackground() {
+        // Previous behaviour: disconnect the VNC session after a 5s grace
+        // period to avoid the OS killing the socket mid-read. That was a
+        // bet on reconnect speed over persistence.
+        //
+        // Now that `BackgroundAudioKeepAlive` plays a silent stream while
+        // connected, the app stays in the "running" state rather than
+        // being suspended, which means the socket survives iPad lock /
+        // background transitions. Disconnecting here would be an
+        // own-goal: we'd tear down a connection the OS was willing to
+        // keep alive. BGTaskScheduler reconnect remains a fallback for
+        // the rare case where audio keep-alive fails (interruption, media
+        // services reset, low-power mode) AND the session actually drops.
         graceTask?.cancel()
-        graceTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            try? await Task.sleep(for: self.gracePeriod)
-            guard !Task.isCancelled else { return }
-
-            switch self.session.status {
-            case .connected, .connecting, .authenticating, .reconnecting:
-                VNCLog.background.info("Grace period elapsed — suspending session")
-                self.isSuspended = true
-                self.session.disconnect()
-                self.scheduleBackgroundReconnectTask()
-            default:
-                break
-            }
-        }
+        graceTask = nil
+        VNCLog.background.info("entering background — holding session open via audio keep-alive")
     }
 
     private func handleDidBecomeActive() {

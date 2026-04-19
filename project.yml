@@ -48,10 +48,17 @@ targets:
         UIRequiredDeviceCapabilities:
           - arm64
           - metal
-        # Background execution: fetch enables BGTaskScheduler; processing for reconnect attempts.
+        # Background execution:
+        # - fetch: enables BGTaskScheduler callbacks
+        # - processing: required by our BGProcessingTaskRequest reconnect path
+        # - audio: BackgroundAudioKeepAlive plays a silent stream so the
+        #   socket survives iPad lock / app-switch without the OS
+        #   suspending us. Paired with `.playback + .mixWithOthers` on the
+        #   AVAudioSession so we don't interrupt the user's music.
         UIBackgroundModes:
           - fetch
           - processing
+          - audio
         BGTaskSchedulerPermittedIdentifiers:
           - dev.local.VNCClient.reconnect
         # Local network + Bonjour discovery (iOS 14+ required)
