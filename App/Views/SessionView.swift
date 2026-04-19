@@ -196,9 +196,17 @@ private struct SessionContent: View {
     }
 }
 
-/// Invisible UITextField proxy for soft-keyboard input. Intercepts
-/// insertText / deleteBackward / newline and forwards each event to the
-/// session without echoing a visible character locally.
+/// Invisible UIView that accepts soft-keyboard input via UIKeyInput.
+/// Wrapped as a SwiftUI representable so SessionContent can toggle its
+/// first-responder state based on the user's keyboard button.
+///
+/// Why a bare UIView, not UITextField: on-device testing showed that
+/// UITextField's internal UITextInput / UITextInteraction pipeline
+/// diverts soft-keyboard input to `replace(_:withText:)` and tokenizer
+/// methods instead of calling `insertText:` — overriding `insertText`
+/// got us nothing. A UIView with direct UIKeyInput conformance and no
+/// UITextInput machinery leaves exactly one path for soft-keyboard
+/// text: `insertText:` / `deleteBackward`. UIKit can't route around it.
 private struct SoftKeyboardSink: UIViewRepresentable {
     @Binding var isActive: Bool
     let onText: (String) -> Void
@@ -209,27 +217,20 @@ private struct SoftKeyboardSink: UIViewRepresentable {
         Coordinator(onText: onText, onBackspace: onBackspace, onReturn: onReturn)
     }
 
-    func makeUIView(context: Context) -> _SoftKeyboardTextField {
-        let tf = _SoftKeyboardTextField(frame: .zero)
-        tf.handlers = context.coordinator
-        tf.autocorrectionType = .no
-        tf.spellCheckingType = .no
-        tf.smartDashesType = .no
-        tf.smartQuotesType = .no
-        tf.smartInsertDeleteType = .no
-        tf.autocapitalizationType = .none
-        tf.inlinePredictionType = .no
-        return tf
+    func makeUIView(context: Context) -> _SoftKeyboardInputView {
+        let v = _SoftKeyboardInputView(frame: .zero)
+        v.handlers = context.coordinator
+        return v
     }
 
-    func updateUIView(_ tf: _SoftKeyboardTextField, context: Context) {
+    func updateUIView(_ v: _SoftKeyboardInputView, context: Context) {
         context.coordinator.onText = onText
         context.coordinator.onBackspace = onBackspace
         context.coordinator.onReturn = onReturn
-        if isActive, !tf.isFirstResponder {
-            _ = tf.becomeFirstResponder()
-        } else if !isActive, tf.isFirstResponder {
-            _ = tf.resignFirstResponder()
+        if isActive, !v.isFirstResponder {
+            _ = v.becomeFirstResponder()
+        } else if !isActive, v.isFirstResponder {
+            _ = v.resignFirstResponder()
         }
     }
 
@@ -247,44 +248,65 @@ private struct SoftKeyboardSink: UIViewRepresentable {
     }
 }
 
-/// UITextField subclass whose insertText / deleteBackward route to the
-/// coordinator instead of mutating visible text.
-fileprivate final class _SoftKeyboardTextField: UITextField {
+/// Bare UIView that conforms to UIKeyInput so iOS routes soft-keyboard
+/// presses through `insertText:` / `deleteBackward` with nothing in
+/// between. Deliberately does NOT conform to `UITextInput` — that would
+/// reintroduce the tokenizer / `replace(_:withText:)` path that made
+/// UITextField swallow our key events.
+///
+/// UIKeyInput inherits from UITextInputTraits, so declaring the trait
+/// properties here turns off every "smart" feature UIKit might
+/// otherwise try (autocorrect, smart quotes, dashes, insert-delete).
+/// All of them would layer rewrites on top of the raw insertions we
+/// need to forward verbatim.
+fileprivate final class _SoftKeyboardInputView: UIView, UIKeyInput {
     weak var handlers: SoftKeyboardSink.Coordinator?
 
-    override func insertText(_ text: String) {
-        VNCLog.input.debug("SoftKb insertText='\(text, privacy: .public)' FR=\(self.isFirstResponder ? "yes" : "no", privacy: .public)")
-        if text == "\n" || text == "\r" {
-            handlers?.onReturn()
-        } else {
-            handlers?.onText(text)
-        }
-        // Suppress local echo.
-    }
+    // MARK: UIResponder
 
-    override func deleteBackward() {
-        VNCLog.input.debug("SoftKb deleteBackward FR=\(self.isFirstResponder ? "yes" : "no", privacy: .public)")
-        handlers?.onBackspace()
-    }
+    override var canBecomeFirstResponder: Bool { true }
 
     override func becomeFirstResponder() -> Bool {
         let ok = super.becomeFirstResponder()
-        VNCLog.input.debug("SoftKb becomeFR → \(ok ? "true" : "false", privacy: .public)")
+        VNCLog.input.debug("SoftKbInput becomeFR → \(ok ? "true" : "false", privacy: .public) isFR=\(self.isFirstResponder ? "yes" : "no", privacy: .public)")
         return ok
     }
 
     override func resignFirstResponder() -> Bool {
         let ok = super.resignFirstResponder()
-        VNCLog.input.debug("SoftKb resignFR → \(ok ? "true" : "false", privacy: .public)")
+        VNCLog.input.debug("SoftKbInput resignFR → \(ok ? "true" : "false", privacy: .public)")
         return ok
     }
 
-    // UIKit only dispatches `deleteBackward` when the field "has text to
-    // delete". Because we suppress local echo, the field is always empty —
-    // so without this override the soft keyboard's backspace is swallowed
-    // before it ever reaches us. Reporting hasText = true keeps the delete
-    // path live.
-    override var hasText: Bool { true }
+    // MARK: UIKeyInput
 
-    override var canBecomeFirstResponder: Bool { true }
+    // Always report "has text" so UIKit doesn't swallow backspace
+    // before dispatching it — we don't store any text locally, so a
+    // literal `false` would suppress the delete path.
+    var hasText: Bool { true }
+
+    func insertText(_ text: String) {
+        VNCLog.input.debug("SoftKbInput insertText='\(text, privacy: .public)' len=\(text.count, privacy: .public)")
+        if text == "\n" || text == "\r" {
+            handlers?.onReturn()
+            return
+        }
+        handlers?.onText(text)
+    }
+
+    func deleteBackward() {
+        VNCLog.input.debug("SoftKbInput deleteBackward")
+        handlers?.onBackspace()
+    }
+
+    // MARK: UITextInputTraits (disable every smart-editing path)
+
+    var autocapitalizationType: UITextAutocapitalizationType = .none
+    var autocorrectionType: UITextAutocorrectionType = .no
+    var spellCheckingType: UITextSpellCheckingType = .no
+    var smartQuotesType: UITextSmartQuotesType = .no
+    var smartDashesType: UITextSmartDashesType = .no
+    var smartInsertDeleteType: UITextSmartInsertDeleteType = .no
+    var keyboardType: UIKeyboardType = .asciiCapable
+    var returnKeyType: UIReturnKeyType = .default
 }
