@@ -171,24 +171,40 @@ public final class PrecisionCursorLayer: UIView {
 
     // MARK: - Drag / arming state
 
-    /// Animate the arming ring from 0 → 1 over `duration`. Call once when
-    /// a long-press begins; cancelled (and faded) via `cancelArming` if
-    /// the user lifts before the timer fires.
+    /// Animate the arming ring from 0 → 1 over `duration`, but only after
+    /// a short visibility delay — a plain tap (fingers up well before
+    /// the drag-arm threshold) should not flash the ring at all. The
+    /// `beginTime` offset buys ~120ms of silence; the opacity starts at
+    /// 0 and gets flipped to 1 at the same instant the stroke starts.
     public func beginArming(duration: TimeInterval) {
-        // Put ring at target with a visible starting tick so motion is
-        // obvious even at short durations.
-        armRingLayer.opacity = 1
         armRingLayer.removeAllAnimations()
+        armRingLayer.opacity = 0
         armRingLayer.strokeEnd = 0
-        let anim = CABasicAnimation(keyPath: "strokeEnd")
-        anim.fromValue = 0
-        anim.toValue = 1
-        anim.duration = duration
-        anim.fillMode = .forwards
-        anim.isRemovedOnCompletion = false
-        anim.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        armRingLayer.add(anim, forKey: "arm")
-        armRingLayer.strokeEnd = 1
+
+        let visibilityDelay: CFTimeInterval = 0.12
+        let sweepDuration = max(0.05, duration - visibilityDelay)
+        let startTime = CACurrentMediaTime() + visibilityDelay
+
+        let stroke = CABasicAnimation(keyPath: "strokeEnd")
+        stroke.fromValue = 0
+        stroke.toValue = 1
+        stroke.duration = sweepDuration
+        stroke.beginTime = startTime
+        stroke.fillMode = .forwards
+        stroke.isRemovedOnCompletion = false
+        stroke.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        armRingLayer.add(stroke, forKey: "arm")
+
+        // Step-fade the opacity in at the same instant the stroke begins,
+        // so quick taps never show the ring.
+        let fadeIn = CABasicAnimation(keyPath: "opacity")
+        fadeIn.fromValue = 0
+        fadeIn.toValue = 1
+        fadeIn.duration = 0.08
+        fadeIn.beginTime = startTime
+        fadeIn.fillMode = .forwards
+        fadeIn.isRemovedOnCompletion = false
+        armRingLayer.add(fadeIn, forKey: "arm-fade-in")
     }
 
     /// Arming completed — flash and hand off to the drag-active halo.
@@ -202,9 +218,10 @@ public final class PrecisionCursorLayer: UIView {
 
     public func cancelArming(animated: Bool) {
         armRingLayer.removeAnimation(forKey: "arm")
+        armRingLayer.removeAnimation(forKey: "arm-fade-in")
         if animated {
             let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = armRingLayer.opacity
+            fade.fromValue = armRingLayer.presentation()?.opacity ?? armRingLayer.opacity
             fade.toValue = 0
             fade.duration = 0.15
             armRingLayer.add(fade, forKey: "fade")

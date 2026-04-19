@@ -267,7 +267,12 @@ public final class PointerOverlayView: UIView {
             let fingerContent = gr.location(in: self)
             switch gr.state {
             case .began, .changed:
+                // Once a drag is latched via long-press, the click target
+                // must stay under the finger for the rest of the gesture.
+                // Engaging the 44pt precision offset mid-drag would yank
+                // whatever is being dragged 44pt upward and feels broken.
                 if !precisionCursor.isPrecisionEngaged,
+                   !isDragging,
                    let origin = touchDownPoint {
                     let dx = fingerContent.x - origin.x
                     let dy = fingerContent.y - origin.y
@@ -276,9 +281,7 @@ public final class PointerOverlayView: UIView {
                         // Any precision movement means the user is panning,
                         // not arming a drag — kill the ring so it doesn't
                         // keep sweeping during a cursor move.
-                        if !isDragging {
-                            precisionCursor.cancelArming(animated: true)
-                        }
+                        precisionCursor.cancelArming(animated: true)
                         precisionCursor.engagePrecision()
                     }
                 }
@@ -425,8 +428,10 @@ public final class PointerOverlayView: UIView {
     /// case the user is better served by the scroll view panning locally.
     private func shouldSendWheelEvents() -> Bool {
         guard let sv = enclosingScrollView else { return true }
-        // 0.5pt tolerance absorbs fit-scale floating point fuzz.
-        return sv.zoomScale <= sv.minimumZoomScale + 0.5 / max(framebufferSize.width, 1)
+        // fitToScreen sets zoomScale exactly to minimumZoomScale; 0.1%
+        // slack absorbs rounding in the zoom/pinch path without bleeding
+        // into visibly-zoomed states.
+        return sv.zoomScale <= sv.minimumZoomScale * 1.001
     }
 
     @objc private func handleHover(_ gr: UIHoverGestureRecognizer) {
