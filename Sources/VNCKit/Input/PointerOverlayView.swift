@@ -175,6 +175,7 @@ public final class PointerOverlayView: UIView {
 
     public override func didMoveToWindow() {
         super.didMoveToWindow()
+        VNCLog.input.debug("PointerOverlay didMoveToWindow window=\(self.window != nil ? "yes" : "no", privacy: .public)")
         if window != nil {
             // Defer so we don't race with SwiftUI's own responder setup
             // during the initial layout pass.
@@ -187,16 +188,31 @@ public final class PointerOverlayView: UIView {
     /// Take first responder unless something else (typically the soft
     /// keyboard's hidden text field) is already holding it intentionally.
     public func claimKeyboardFocusIfNeeded() {
-        guard window != nil, !isFirstResponder else { return }
-        _ = becomeFirstResponder()
+        guard window != nil else {
+            VNCLog.input.debug("PointerOverlay claim: no window, skipping")
+            return
+        }
+        if isFirstResponder {
+            return
+        }
+        let thief = UIResponder.currentFirstResponder
+        let ok = becomeFirstResponder()
+        VNCLog.input.debug("PointerOverlay claim: prev FR=\(String(describing: thief.map { type(of: $0) }), privacy: .public) becomeFR=\(ok ? "true" : "false", privacy: .public) isFR=\(self.isFirstResponder ? "true" : "false", privacy: .public)")
     }
 
     public override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        VNCLog.input.debug("pressesBegan count=\(presses.count, privacy: .public) FR=\(self.isFirstResponder ? "yes" : "no", privacy: .public)")
         var handledAny = false
         for press in presses {
-            guard let code = VNCKeyMapping.map(press) else { continue }
-            session?.sendKey(code, down: true)
-            handledAny = true
+            let hid = press.key?.keyCode.rawValue ?? 0
+            let chars = press.key?.characters ?? ""
+            if let code = VNCKeyMapping.map(press) {
+                VNCLog.input.debug("  → hid=\(hid, privacy: .public) chars=\(chars, privacy: .public) → keysym=0x\(String(code.rawValue, radix: 16), privacy: .public) DOWN")
+                session?.sendKey(code, down: true)
+                handledAny = true
+            } else {
+                VNCLog.input.debug("  unmapped hid=\(hid, privacy: .public) chars=\(chars, privacy: .public)")
+            }
         }
         // Forward anything unmapped so the system can still process it
         // (e.g. screenshot shortcuts, system-reserved combos).
@@ -235,6 +251,11 @@ public final class PointerOverlayView: UIView {
     /// recognition threshold and would pop the ghost in late.
     public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         super.touchesBegan(touches, with: event)
+        // Tapping the canvas should claim keyboard focus, matching the
+        // convention of every other iOS app where interacting with a
+        // surface establishes it as the keyboard target. Defensive against
+        // cases where `didMoveToWindow`'s deferred claim never stuck.
+        claimKeyboardFocusIfNeeded()
         guard inputMode == .touch, touches.count == 1, let touch = touches.first else { return }
         let p = touch.location(in: self)
         touchDownPoint = p
@@ -554,6 +575,28 @@ public final class PointerOverlayView: UIView {
             session.sendMouse(button: .left, down: false, x: p.x, y: p.y)
         }
         lastDragPoint = nil
+    }
+}
+
+// MARK: - First-responder diagnostics
+
+/// Ask UIKit who currently holds first responder. Used in logs when
+/// `becomeFirstResponder()` returns false — knowing which class is the
+/// "thief" is the single most informative signal.
+extension UIResponder {
+    nonisolated(unsafe) private static weak var _capturedFirstResponder: UIResponder?
+
+    static var currentFirstResponder: UIResponder? {
+        _capturedFirstResponder = nil
+        UIApplication.shared.sendAction(
+            #selector(UIResponder._captureFirstResponder),
+            to: nil, from: nil, for: nil
+        )
+        return _capturedFirstResponder
+    }
+
+    @objc private func _captureFirstResponder() {
+        UIResponder._capturedFirstResponder = self
     }
 }
 

@@ -103,6 +103,13 @@ public final class VNCSessionController: NSObject {
         status = .connecting
         connection.connect()
         armConnectTimeout()
+
+        // Route hardware keyboard events (via GameController) to this
+        // session. The monitor's `activeSession` is weak, so we don't
+        // need a symmetric unregister — teardown of this controller
+        // automatically closes the gate.
+        HardwareKeyboardMonitor.shared.start()
+        HardwareKeyboardMonitor.shared.activeSession = self
     }
 
     /// Force-fail the session if we don't land in `.connected` within
@@ -166,13 +173,22 @@ public final class VNCSessionController: NSObject {
     }
 
     public func sendKey(_ keyCode: VNCKeyCode, down: Bool) {
-        guard let connection else { return }
+        guard let connection else {
+            VNCLog.session.debug("sendKey keysym=0x\(String(keyCode.rawValue, radix: 16), privacy: .public) \(down ? "down" : "up", privacy: .public) DROPPED: connection nil (status=\(String(describing: self.status), privacy: .public))")
+            return
+        }
+        VNCLog.session.debug("sendKey keysym=0x\(String(keyCode.rawValue, radix: 16), privacy: .public) \(down ? "down" : "up", privacy: .public)")
         if down { connection.keyDown(keyCode) } else { connection.keyUp(keyCode) }
     }
 
     public func sendText(_ text: String) {
-        guard let connection else { return }
-        for code in VNCKeyCode.keyCodesFrom(characters: text) {
+        guard let connection else {
+            VNCLog.session.debug("sendText '\(text, privacy: .public)' DROPPED: connection nil")
+            return
+        }
+        let codes = VNCKeyCode.keyCodesFrom(characters: text)
+        VNCLog.session.debug("sendText '\(text, privacy: .public)' → \(codes.count, privacy: .public) keysyms")
+        for code in codes {
             connection.keyDown(code)
             connection.keyUp(code)
         }
