@@ -265,5 +265,12 @@ fileprivate final class _SoftKeyboardTextField: UITextField {
         handlers?.onBackspace()
     }
 
+    // UIKit only dispatches `deleteBackward` when the field "has text to
+    // delete". Because we suppress local echo, the field is always empty —
+    // so without this override the soft keyboard's backspace is swallowed
+    // before it ever reaches us. Reporting hasText = true keeps the delete
+    // path live.
+    override var hasText: Bool { true }
+
     override var canBecomeFirstResponder: Bool { true }
 }
