@@ -110,6 +110,11 @@ public final class VNCSessionController: NSObject {
         // automatically closes the gate.
         HardwareKeyboardMonitor.shared.start()
         HardwareKeyboardMonitor.shared.activeSession = self
+
+        // Silent-audio keep-alive. Lets the socket survive iPad lock
+        // screen / background without the OS suspending us. Tolerates
+        // failure — a failed start logs but doesn't block the connect.
+        BackgroundAudioKeepAlive.shared.start()
     }
 
     /// Force-fail the session if we don't land in `.connected` within
@@ -140,6 +145,7 @@ public final class VNCSessionController: NSObject {
     public func disconnect() {
         isUserInitiatedDisconnect = true
         connection?.disconnect()
+        BackgroundAudioKeepAlive.shared.stop()
     }
 
     /// Called by the background coordinator to restart the session after a
@@ -387,6 +393,10 @@ extension VNCSessionController: VNCConnectionDelegate {
             self.heldModifiers.removeAll()
             self.connection?.delegate = nil
             self.connection = nil
+            // Tear down silent-audio keep-alive whenever the session ends —
+            // the lifecycle coordinator may re-start it on a reconnect, and
+            // a lingering audio session burns battery for nothing.
+            BackgroundAudioKeepAlive.shared.stop()
             VNCLog.session.notice("Disconnected: \(errorText ?? "clean", privacy: .public)")
         @unknown default:
             break
