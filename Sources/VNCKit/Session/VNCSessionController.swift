@@ -149,7 +149,11 @@ public final class VNCSessionController: NSObject {
     }
 
     public func sendMouse(button: MouseButton, down: Bool, x: UInt16, y: UInt16) {
-        guard let connection else { return }
+        guard let connection else {
+            VNCLog.session.error("sendMouse DROPPED: connection is nil (status=\(String(describing: self.status), privacy: .public))")
+            return
+        }
+        VNCLog.session.debug("sendMouse \(String(describing: button), privacy: .public) \(down ? "down" : "up", privacy: .public) at \(x, privacy: .public),\(y, privacy: .public)")
         if down {
             connection.mouseButtonDown(button.rvnc, x: x, y: y)
         } else {

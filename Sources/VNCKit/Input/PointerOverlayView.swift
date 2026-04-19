@@ -138,14 +138,17 @@ public final class PointerOverlayView: UIView {
     // MARK: - Gesture handlers
 
     @objc private func handleSingleTap(_ gr: UITapGestureRecognizer) {
+        let rawLoc = gr.location(in: self)
+        VNCLog.input.debug("singleTap raw=(\(Int(rawLoc.x), privacy: .public),\(Int(rawLoc.y), privacy: .public)) fbSize=\(Int(self.framebufferSize.width), privacy: .public)x\(Int(self.framebufferSize.height), privacy: .public) session=\(self.session != nil ? "set" : "nil", privacy: .public)")
         guard let session else { return }
-        // Plain tap always lands at the finger — regardless of whether the
-        // precision ghost was briefly showing, if the user didn't drag,
-        // they expect a direct click at the tapped spot.
-        let target = gr.location(in: self)
-        guard let fb = framebufferPoint(target) else { return }
+        let target = rawLoc
+        guard let fb = framebufferPoint(target) else {
+            VNCLog.input.error("framebufferPoint returned nil — framebufferSize probably 0")
+            return
+        }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         precisionCursor.pulse(at: target)
+        VNCLog.input.debug("→ sendMouse left at \(fb.x, privacy: .public),\(fb.y, privacy: .public)")
         session.sendMouse(button: .left, down: true, x: fb.x, y: fb.y)
         session.sendMouse(button: .left, down: false, x: fb.x, y: fb.y)
     }

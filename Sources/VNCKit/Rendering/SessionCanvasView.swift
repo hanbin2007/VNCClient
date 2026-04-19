@@ -197,6 +197,14 @@ public struct SessionCanvasRepresentable: UIViewRepresentable {
             view.session = session
         }
         view.inputMode = inputMode
+        // Touch the observable properties SwiftUI needs to track so a
+        // change in any of them re-runs updateUIView. Without reading
+        // `frameTick` here, SwiftUI only re-evaluates on framebufferSize
+        // / cursorImage changes — the display freezes after the first
+        // frame because subsequent framebuffer updates only bump
+        // `frameTick` + `latestFrame` and neither would be observed.
+        _ = session.frameTick
+        _ = session.latestFrame
         view.syncFromSession()
     }
 }
