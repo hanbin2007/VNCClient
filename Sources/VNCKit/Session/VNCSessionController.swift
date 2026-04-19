@@ -103,6 +103,13 @@ public final class VNCSessionController: NSObject {
         status = .connecting
         connection.connect()
         armConnectTimeout()
+
+        // Route hardware keyboard events (via GameController) to this
+        // session. The monitor's `activeSession` is weak, so we don't
+        // need a symmetric unregister — teardown of this controller
+        // automatically closes the gate.
+        HardwareKeyboardMonitor.shared.start()
+        HardwareKeyboardMonitor.shared.activeSession = self
     }
 
     /// Force-fail the session if we don't land in `.connected` within
