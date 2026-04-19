@@ -157,42 +157,154 @@ private struct SessionContent: View {
     @Binding var inputMode: PointerOverlayView.InputMode
     @Binding var softKeyboardActive: Bool
 
+    @State private var keyboardCoverage: CGFloat = 0
+    @State private var keyboardAnimation: Animation = .default
+    @Bindable private var settings = AppSettings.shared
+
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
+        GeometryReader { proxy in
+            ZStack {
+                Color.black.ignoresSafeArea()
 
-            SessionCanvasRepresentable(
-                inputMode: inputMode,
-                softKeyboardActive: softKeyboardActive
-            )
-            .ignoresSafeArea()
+                SessionCanvasRepresentable(
+                    inputMode: inputMode,
+                    softKeyboardActive: softKeyboardActive
+                )
+                .ignoresSafeArea()
+                .modifier(KeyboardAvoidance(
+                    mode: settings.keyboardAvoidMode,
+                    coverage: keyboardCoverage,
+                    viewHeight: proxy.size.height
+                ))
+                .animation(keyboardAnimation, value: keyboardCoverage)
+                .animation(keyboardAnimation, value: settings.keyboardAvoidMode)
 
-            // Forward soft-keyboard text into the session. .onKeyPress
-            // only sees hardware events, so we need a UITextField that
-            // captures soft-keyboard insertions and ships them through.
-            SoftKeyboardSink(
-                isActive: $softKeyboardActive,
-                onText: { text in controller.sendText(text) },
-                onBackspace: { controller.tapKey(.delete) },
-                onReturn: { controller.tapKey(.return) }
-            )
-            // UIKit refuses to make a 0×0 UITextField first responder, so
-            // the soft keyboard can't come up if the view has no area. A
-            // 1×1 fully transparent field positioned off-screen lets
-            // `becomeFirstResponder` succeed while remaining invisible.
-            .frame(width: 1, height: 1)
-            .opacity(0)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-            .offset(x: -1000, y: -1000)
+                // Forward soft-keyboard text into the session. .onKeyPress
+                // only sees hardware events, so we need a UITextField that
+                // captures soft-keyboard insertions and ships them through.
+                SoftKeyboardSink(
+                    isActive: $softKeyboardActive,
+                    onText: { text in controller.sendText(text) },
+                    onBackspace: { controller.tapKey(.delete) },
+                    onReturn: { controller.tapKey(.return) }
+                )
+                // UIKit refuses to make a 0×0 UITextField first responder, so
+                // the soft keyboard can't come up if the view has no area. A
+                // 1×1 fully transparent field positioned off-screen lets
+                // `becomeFirstResponder` succeed while remaining invisible.
+                .frame(width: 1, height: 1)
+                .opacity(0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .offset(x: -1000, y: -1000)
+            }
+            // Hardware keyboard is handled inside PointerOverlayView via the
+            // UIKit responder chain (`pressesBegan`/`pressesEnded`). Using
+            // SwiftUI's `.onKeyPress` here was unreliable: it requires the
+            // SwiftUI view to hold focus, which doesn't consistently land
+            // when the content is a UIViewRepresentable sitting next to an
+            // invisible UITextField.
+            .environment(controller)
+            .onReceive(NotificationCenter.default.publisher(
+                for: UIResponder.keyboardWillShowNotification)
+            ) { note in
+                applyKeyboardNotification(note, proxy: proxy, showing: true)
+            }
+            .onReceive(NotificationCenter.default.publisher(
+                for: UIResponder.keyboardWillHideNotification)
+            ) { note in
+                applyKeyboardNotification(note, proxy: proxy, showing: false)
+            }
+            .onReceive(NotificationCenter.default.publisher(
+                for: UIResponder.keyboardWillChangeFrameNotification)
+            ) { note in
+                applyKeyboardNotification(note, proxy: proxy, showing: nil)
+            }
         }
-        // Hardware keyboard is handled inside PointerOverlayView via the
-        // UIKit responder chain (`pressesBegan`/`pressesEnded`). Using
-        // SwiftUI's `.onKeyPress` here was unreliable: it requires the
-        // SwiftUI view to hold focus, which doesn't consistently land
-        // when the content is a UIViewRepresentable sitting next to an
-        // invisible UITextField.
-        .environment(controller)
+    }
+
+    /// Translate a keyboard notification into a (coverage, animation) pair.
+    /// Coverage = how many points of the view's bottom edge the keyboard
+    /// will occlude, in the same coordinate space as `proxy`. Animation is
+    /// reconstructed from the userInfo duration + curve so the canvas
+    /// transition rides the same timing as the keyboard itself — no visible
+    /// lag or rubber-banding.
+    private func applyKeyboardNotification(
+        _ note: Notification,
+        proxy: GeometryProxy,
+        showing: Bool?
+    ) {
+        guard let info = note.userInfo,
+              let endFrameNS = info[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue
+        else { return }
+
+        let duration = (info[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
+        let curveRaw = (info[UIResponder.keyboardAnimationCurveUserInfoKey] as? Int) ?? 7
+        let animation = animationFor(durationSeconds: duration, curveRaw: curveRaw)
+
+        let globalFrame = endFrameNS.cgRectValue
+        let coverage: CGFloat
+        if showing == false {
+            coverage = 0
+        } else {
+            // The notification gives us the keyboard frame in screen coords.
+            // Intersect with the screen's visible bounds to compute how many
+            // points of vertical overlap we have, which is equivalent to the
+            // bottom inset the canvas should respect.
+            let screenHeight = UIScreen.main.bounds.height
+            let visible = min(screenHeight, max(0, screenHeight - globalFrame.minY))
+            coverage = max(0, min(visible, proxy.size.height))
+        }
+
+        keyboardAnimation = animation
+        keyboardCoverage = coverage
+    }
+
+    /// The `keyboardAnimationCurveUserInfoKey` is a private UIView curve
+    /// value (commonly 7 on modern iOS). Map through the published CA easing
+    /// curve whose control points best approximate it; fall back to the
+    /// native curve enum for the four documented values.
+    private func animationFor(durationSeconds: Double, curveRaw: Int) -> Animation {
+        switch curveRaw {
+        case 0: return .easeInOut(duration: durationSeconds) // UIView.AnimationCurve.easeInOut
+        case 1: return .easeIn(duration: durationSeconds)
+        case 2: return .easeOut(duration: durationSeconds)
+        case 3: return .linear(duration: durationSeconds)
+        default:
+            // Private curve (raw=7) — approximate with the Bezier Apple uses
+            // internally. Tuned to feel identical to the keyboard itself in
+            // side-by-side comparison against system-keyboard-adjacent UI.
+            return .timingCurve(0.38, 0.7, 0.125, 1.0, duration: durationSeconds)
+        }
+    }
+}
+
+/// View modifier that applies the canvas's response to a raised soft
+/// keyboard. All three modes share the same animation source (the parent
+/// re-applies `animation(value:)`), so switching modes mid-keyboard is a
+/// continuous transition rather than a cut.
+private struct KeyboardAvoidance: ViewModifier {
+    let mode: KeyboardAvoidMode
+    let coverage: CGFloat
+    let viewHeight: CGFloat
+
+    func body(content: Content) -> some View {
+        switch mode {
+        case .overlay:
+            content
+        case .shift:
+            // Translate upward by the keyboard coverage. The canvas bottom
+            // disappears off-screen but everything above the keyboard edge
+            // is preserved at 1:1 pixel size.
+            content.offset(y: -coverage)
+        case .scale:
+            // Scale so the full canvas fits above the keyboard, anchored at
+            // the top so the picture shrinks "toward" the keyboard line
+            // rather than drifting upward.
+            let scale = viewHeight > 0 ? max(0.3, (viewHeight - coverage) / viewHeight) : 1
+            content
+                .scaleEffect(scale, anchor: .top)
+        }
     }
 }
 

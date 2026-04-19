@@ -12,6 +12,7 @@
 		564EB914BD3F00103991E451 /* ServerListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C82DBFD1A488ED4D64AB96CB /* ServerListView.swift */; };
 		5C6FC4E6BD417DD0010894A1 /* AddServerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5929750E3ED8B55F3470B9F /* AddServerView.swift */; };
 		641ACC0C5ACD7079F0381BEB /* ConnectionChoreographyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9338A1D11D4422D8740BAE2 /* ConnectionChoreographyView.swift */; };
+		6D797A7F8C60807FFEBBFFC7 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 942C8DB0B105B4347A24718B /* SettingsView.swift */; };
 		92A1960B400D82608905DA00 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F11224F033A3BC2362DBB93 /* RootView.swift */; };
 		A93C5C219E97EF14FAFF865E /* FloatingToolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFB3680463679237C51E52D2 /* FloatingToolbar.swift */; };
 		E98B34C58A1A18EF54A6BE5D /* SessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98AD23D0F2813DD35E5D2FEB /* SessionView.swift */; };
@@ -20,9 +21,9 @@
 
 /* Begin PBXFileReference section */
 		3F11224F033A3BC2362DBB93 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
-		810DE373AF7C7EC52EC0ED4C /* VNCClient.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = VNCClient.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		810DE373AF7C7EC52EC0ED4C /* VNCClient.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = VNCClient.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		8793A1D7A8BBEA9B61AD4EEA /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
-		8FB25AB672D406C9D09DB6C6 /* VNCClient */ = {isa = PBXFileReference; lastKnownFileType = folder; name = VNCClient; path = .; sourceTree = SOURCE_ROOT; };
+		942C8DB0B105B4347A24718B /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		98AD23D0F2813DD35E5D2FEB /* SessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionView.swift; sourceTree = "<group>"; };
 		A5929750E3ED8B55F3470B9F /* AddServerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddServerView.swift; sourceTree = "<group>"; };
 		B9338A1D11D4422D8740BAE2 /* ConnectionChoreographyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionChoreographyView.swift; sourceTree = "<group>"; };
@@ -30,6 +31,7 @@
 		C82DBFD1A488ED4D64AB96CB /* ServerListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerListView.swift; sourceTree = "<group>"; };
 		D15D963384401E9AF28C13E3 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		D35590EA529EA78684061824 /* VNCClientApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VNCClientApp.swift; sourceTree = "<group>"; };
+		FD60B89891689AEB3717E846 /* goofy-clarke-3d608c */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "goofy-clarke-3d608c"; path = .; sourceTree = SOURCE_ROOT; };
 		FFB3680463679237C51E52D2 /* FloatingToolbar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingToolbar.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -52,6 +54,7 @@
 				3F11224F033A3BC2362DBB93 /* RootView.swift */,
 				C82DBFD1A488ED4D64AB96CB /* ServerListView.swift */,
 				98AD23D0F2813DD35E5D2FEB /* SessionView.swift */,
+				942C8DB0B105B4347A24718B /* SettingsView.swift */,
 				7452D5B60ED37DAE46F9C849 /* Components */,
 			);
 			path = Views;
@@ -60,7 +63,7 @@
 		6DC59F76DAA6862AF579D4AE /* Packages */ = {
 			isa = PBXGroup;
 			children = (
-				8FB25AB672D406C9D09DB6C6 /* VNCClient */,
+				FD60B89891689AEB3717E846 /* goofy-clarke-3d608c */,
 			);
 			name = Packages;
 			sourceTree = "<group>";
@@ -134,6 +137,11 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					C2B692AFE5737187C22205E5 = {
+						DevelopmentTeam = "";
+					};
+				};
 			};
 			buildConfigurationList = FA1685C69CC957DCD46B3733 /* Build configuration list for PBXProject "VNCClient" */;
 			developmentRegion = en;
@@ -179,6 +187,7 @@
 				92A1960B400D82608905DA00 /* RootView.swift in Sources */,
 				564EB914BD3F00103991E451 /* ServerListView.swift in Sources */,
 				E98B34C58A1A18EF54A6BE5D /* SessionView.swift in Sources */,
+				6D797A7F8C60807FFEBBFFC7 /* SettingsView.swift in Sources */,
 				44EDBC2CE983865BD101A928 /* VNCClientApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -192,7 +201,6 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = App/VNCClient.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = NCLY9ZGRMZ;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -339,7 +347,6 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = App/VNCClient.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = NCLY9ZGRMZ;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

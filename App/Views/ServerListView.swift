@@ -10,6 +10,7 @@ struct ServerListView: View {
 
     @State private var browser = BonjourBrowser()
     @State private var showingAdd = false
+    @State private var showingSettings = false
     @State private var pendingBonjourHost: DiscoveredHost?
     @State private var resolvingHostID: String?
     @State private var resolveError: String?
@@ -49,6 +50,10 @@ struct ServerListView: View {
         }
         .navigationTitle("VNC")
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button { showingSettings = true } label: { Image(systemName: "gearshape") }
+                    .accessibilityLabel("Settings")
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button { showingAdd = true } label: { Image(systemName: "plus") }
                     .accessibilityLabel("Add Server")
@@ -59,6 +64,9 @@ struct ServerListView: View {
                 context.insert(bookmark)
                 selection = bookmark
             }
+        }
+        .sheet(isPresented: $showingSettings) {
+            SettingsView()
         }
         .sheet(item: $pendingBonjourHost) { host in
             AddServerView(prefill: host) { bookmark in
