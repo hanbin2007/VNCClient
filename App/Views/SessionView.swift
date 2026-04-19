@@ -161,8 +161,11 @@ private struct SessionContent: View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            SessionCanvasRepresentable(inputMode: inputMode)
-                .ignoresSafeArea()
+            SessionCanvasRepresentable(
+                inputMode: inputMode,
+                softKeyboardActive: softKeyboardActive
+            )
+            .ignoresSafeArea()
 
             // Forward soft-keyboard text into the session. .onKeyPress
             // only sees hardware events, so we need a UITextField that
@@ -183,12 +186,12 @@ private struct SessionContent: View {
             .accessibilityHidden(true)
             .offset(x: -1000, y: -1000)
         }
-        // Order matters: `.environment` must be applied LAST so it wraps
-        // the entire subtree (including `vncKeyboardForwarding`'s modifier
-        // view). Applied first, it only flows into the ZStack's direct
-        // children — the modifier is outside the scope and crashes with
-        // "No Observable object of type VNCSessionController found".
-        .vncKeyboardForwarding()
+        // Hardware keyboard is handled inside PointerOverlayView via the
+        // UIKit responder chain (`pressesBegan`/`pressesEnded`). Using
+        // SwiftUI's `.onKeyPress` here was unreliable: it requires the
+        // SwiftUI view to hold focus, which doesn't consistently land
+        // when the content is a UIViewRepresentable sitting next to an
+        // invisible UITextField.
         .environment(controller)
     }
 }
@@ -261,6 +264,13 @@ fileprivate final class _SoftKeyboardTextField: UITextField {
     override func deleteBackward() {
         handlers?.onBackspace()
     }
+
+    // UIKit only dispatches `deleteBackward` when the field "has text to
+    // delete". Because we suppress local echo, the field is always empty —
+    // so without this override the soft keyboard's backspace is swallowed
+    // before it ever reaches us. Reporting hasText = true keeps the delete
+    // path live.
+    override var hasText: Bool { true }
 
     override var canBecomeFirstResponder: Bool { true }
 }

@@ -180,9 +180,17 @@ extension PointerOverlayView {
 public struct SessionCanvasRepresentable: UIViewRepresentable {
     @Environment(VNCSessionController.self) private var session
     public let inputMode: PointerOverlayView.InputMode
+    /// When true, the hidden soft-keyboard text field owns first responder.
+    /// When false, the pointer overlay reclaims it so the UIKit responder
+    /// chain delivers hardware key presses to `pressesBegan` / `pressesEnded`.
+    public let softKeyboardActive: Bool
 
-    public init(inputMode: PointerOverlayView.InputMode = .touch) {
+    public init(
+        inputMode: PointerOverlayView.InputMode = .touch,
+        softKeyboardActive: Bool = false
+    ) {
         self.inputMode = inputMode
+        self.softKeyboardActive = softKeyboardActive
     }
 
     public func makeUIView(context: Context) -> SessionCanvasUIView {
@@ -206,5 +214,14 @@ public struct SessionCanvasRepresentable: UIViewRepresentable {
         _ = session.frameTick
         _ = session.latestFrame
         view.syncFromSession()
+
+        // Reclaim hardware-keyboard focus whenever the soft keyboard isn't
+        // the active sink. Deferred so we don't race SoftKeyboardSink's own
+        // resignFirstResponder call in the same render pass.
+        if !softKeyboardActive {
+            DispatchQueue.main.async {
+                view.pointerOverlay.claimKeyboardFocusIfNeeded()
+            }
+        }
     }
 }
