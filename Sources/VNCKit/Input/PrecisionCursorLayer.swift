@@ -26,6 +26,9 @@ public final class PrecisionCursorLayer: UIView {
     /// Transitions to true once the finger has moved past the engage
     /// threshold; target then floats to `offsetScreenPoints` above finger.
     public private(set) var isPrecisionEngaged = false
+    /// True while a click-and-hold drag is active. Drives the orange
+    /// halo tint so the user can see they are actively dragging.
+    public private(set) var isDragActive = false
 
     /// Server-reported cursor. Takes precedence over the fallback arrow
     /// when non-nil.
@@ -53,6 +56,11 @@ public final class PrecisionCursorLayer: UIView {
     private let crosshairLayer = CAShapeLayer()
     private let connectorLayer = CAShapeLayer()
     private let pulseLayer = CAShapeLayer()
+    /// Arming ring — a progress arc that fills 0 → 1 during a long-press
+    /// hold, giving a clear visual cue that a drag is about to engage.
+    /// Completes into a satisfying snap when the drag actually arms; fades
+    /// out instead if the user lifts early.
+    private let armRingLayer = CAShapeLayer()
 
     public init() {
         super.init(frame: .zero)
@@ -61,6 +69,7 @@ public final class PrecisionCursorLayer: UIView {
 
         layer.addSublayer(connectorLayer)
         layer.addSublayer(haloLayer)
+        layer.addSublayer(armRingLayer)
         layer.addSublayer(crosshairLayer)
         layer.addSublayer(fallbackShapeLayer)
         layer.addSublayer(pulseLayer)
@@ -88,6 +97,12 @@ public final class PrecisionCursorLayer: UIView {
         pulseLayer.fillColor = UIColor.clear.cgColor
         pulseLayer.strokeColor = UIColor.systemBlue.cgColor
         pulseLayer.opacity = 0
+
+        armRingLayer.fillColor = UIColor.clear.cgColor
+        armRingLayer.strokeColor = UIColor.systemOrange.withAlphaComponent(0.95).cgColor
+        armRingLayer.lineCap = .round
+        armRingLayer.strokeEnd = 0
+        armRingLayer.opacity = 0
 
         ghostImageView.contentMode = .scaleAspectFit
         ghostImageView.isHidden = true
@@ -149,7 +164,92 @@ public final class PrecisionCursorLayer: UIView {
     public func hide() {
         isShowing = false
         isPrecisionEngaged = false
+        setDragActive(false)
+        cancelArming(animated: false)
         fadeOut()
+    }
+
+    // MARK: - Drag / arming state
+
+    /// Animate the arming ring from 0 → 1 over `duration`, but only after
+    /// a short visibility delay — a plain tap (fingers up well before
+    /// the drag-arm threshold) should not flash the ring at all. The
+    /// `beginTime` offset buys ~120ms of silence; the opacity starts at
+    /// 0 and gets flipped to 1 at the same instant the stroke starts.
+    public func beginArming(duration: TimeInterval) {
+        armRingLayer.removeAllAnimations()
+        armRingLayer.opacity = 0
+        armRingLayer.strokeEnd = 0
+
+        let visibilityDelay: CFTimeInterval = 0.12
+        let sweepDuration = max(0.05, duration - visibilityDelay)
+        let startTime = CACurrentMediaTime() + visibilityDelay
+
+        let stroke = CABasicAnimation(keyPath: "strokeEnd")
+        stroke.fromValue = 0
+        stroke.toValue = 1
+        stroke.duration = sweepDuration
+        stroke.beginTime = startTime
+        stroke.fillMode = .forwards
+        stroke.isRemovedOnCompletion = false
+        stroke.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        armRingLayer.add(stroke, forKey: "arm")
+
+        // Step-fade the opacity in at the same instant the stroke begins,
+        // so quick taps never show the ring.
+        let fadeIn = CABasicAnimation(keyPath: "opacity")
+        fadeIn.fromValue = 0
+        fadeIn.toValue = 1
+        fadeIn.duration = 0.08
+        fadeIn.beginTime = startTime
+        fadeIn.fillMode = .forwards
+        fadeIn.isRemovedOnCompletion = false
+        armRingLayer.add(fadeIn, forKey: "arm-fade-in")
+    }
+
+    /// Arming completed — flash and hand off to the drag-active halo.
+    public func completeArming() {
+        armRingLayer.removeAnimation(forKey: "arm")
+        UIView.animate(withDuration: 0.2, animations: { [self] in
+            // Fade the ring out as the halo takes over.
+            armRingLayer.opacity = 0
+        })
+    }
+
+    public func cancelArming(animated: Bool) {
+        armRingLayer.removeAnimation(forKey: "arm")
+        armRingLayer.removeAnimation(forKey: "arm-fade-in")
+        if animated {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = armRingLayer.presentation()?.opacity ?? armRingLayer.opacity
+            fade.toValue = 0
+            fade.duration = 0.15
+            armRingLayer.add(fade, forKey: "fade")
+        }
+        armRingLayer.opacity = 0
+        armRingLayer.strokeEnd = 0
+    }
+
+    /// Flip the halo palette into drag-active (orange) mode and back. A
+    /// short pulse on engage draws the eye so the user feels the hand-off
+    /// from "arming" to "I'm now dragging."
+    public func setDragActive(_ active: Bool) {
+        guard active != isDragActive else { return }
+        isDragActive = active
+        if active {
+            haloLayer.fillColor = UIColor.systemOrange.withAlphaComponent(0.18).cgColor
+            haloLayer.strokeColor = UIColor.systemOrange.withAlphaComponent(0.95).cgColor
+            haloLayer.shadowColor = UIColor.systemOrange.cgColor
+            haloLayer.shadowOpacity = 0.45
+            connectorLayer.strokeColor = UIColor.systemOrange.withAlphaComponent(0.75).cgColor
+            pulse(at: targetPointInContent)
+        } else {
+            haloLayer.fillColor = UIColor.systemBlue.withAlphaComponent(0.12).cgColor
+            haloLayer.strokeColor = UIColor.systemBlue.withAlphaComponent(0.9).cgColor
+            haloLayer.shadowColor = UIColor.systemBlue.cgColor
+            haloLayer.shadowOpacity = 0.35
+            connectorLayer.strokeColor = UIColor.systemBlue.withAlphaComponent(0.7).cgColor
+        }
     }
 
     /// Play a click-acknowledge ring-pulse at an explicit point. Safe to
@@ -207,6 +307,19 @@ public final class PrecisionCursorLayer: UIView {
         ).cgPath
         haloLayer.lineWidth = 1.5 * inverseScale
         haloLayer.shadowRadius = 4 * inverseScale
+
+        // Arm ring sits just outside the halo and sweeps clockwise
+        // from 12 o'clock, so the fill direction reads as "time passing."
+        let armRadius = haloRadius + 4 * inverseScale
+        let armPath = UIBezierPath(
+            arcCenter: targetPointInContent,
+            radius: armRadius,
+            startAngle: -.pi / 2,
+            endAngle: .pi * 1.5,
+            clockwise: true
+        )
+        armRingLayer.path = armPath.cgPath
+        armRingLayer.lineWidth = 2.5 * inverseScale
 
         // Crosshair at target
         let crosshairPath = UIBezierPath()
