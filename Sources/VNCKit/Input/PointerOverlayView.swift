@@ -103,6 +103,72 @@ public final class PointerOverlayView: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
 
+    // MARK: - Hardware keyboard via UIKit responder chain
+    //
+    // SwiftUI's `.onKeyPress` requires the SwiftUI view to hold focus, which
+    // is unreliable when the content is a UIViewRepresentable with its own
+    // gestures + a sibling UITextField. We instead claim first responder on
+    // this view and handle `pressesBegan`/`pressesEnded` directly — the
+    // UIKit responder chain ignores SwiftUI focus state, so keystrokes
+    // always land here as long as this view is in the window and the soft
+    // keyboard's text field isn't actively taking focus.
+
+    public override var canBecomeFirstResponder: Bool { true }
+
+    public override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil {
+            // Defer so we don't race with SwiftUI's own responder setup
+            // during the initial layout pass.
+            DispatchQueue.main.async { [weak self] in
+                self?.claimKeyboardFocusIfNeeded()
+            }
+        }
+    }
+
+    /// Take first responder unless something else (typically the soft
+    /// keyboard's hidden text field) is already holding it intentionally.
+    public func claimKeyboardFocusIfNeeded() {
+        guard window != nil, !isFirstResponder else { return }
+        _ = becomeFirstResponder()
+    }
+
+    public override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        var handledAny = false
+        for press in presses {
+            guard let code = VNCKeyMapping.map(press) else { continue }
+            session?.sendKey(code, down: true)
+            handledAny = true
+        }
+        // Forward anything unmapped so the system can still process it
+        // (e.g. screenshot shortcuts, system-reserved combos).
+        if !handledAny {
+            super.pressesBegan(presses, with: event)
+        }
+    }
+
+    public override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        var handledAny = false
+        for press in presses {
+            guard let code = VNCKeyMapping.map(press) else { continue }
+            session?.sendKey(code, down: false)
+            handledAny = true
+        }
+        if !handledAny {
+            super.pressesEnded(presses, with: event)
+        }
+    }
+
+    public override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        // Mirror `pressesEnded` so a cancelled press doesn't leave a stuck
+        // key-down on the remote host.
+        for press in presses {
+            guard let code = VNCKeyMapping.map(press) else { continue }
+            session?.sendKey(code, down: false)
+        }
+        super.pressesCancelled(presses, with: event)
+    }
+
     // MARK: - Immediate touch-down (precision cursor must not lag)
 
     /// Show the precision ghost the instant a finger lands, before the
