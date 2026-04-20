@@ -7,31 +7,84 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0B949497B87D26551DD2256F /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = DC676FF565DF646CFAD1ED26 /* PrivacyInfo.xcprivacy */; };
+		273C0ACE9C7ACE103299CAE2 /* VNCKeyMappingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B75D852A2B542042F2DD4A3 /* VNCKeyMappingTests.swift */; };
+		28BE5963D9F15F0EB9C0AC3A /* ReconnectPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40F9D381F62FEE962755A5F7 /* ReconnectPolicyTests.swift */; };
 		3B746CF4F6FDF436E42B17E0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D15D963384401E9AF28C13E3 /* Assets.xcassets */; };
+		41460F4CE68BC16055F6BAA4 /* CredentialStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59E60877ED47499D2244B2B4 /* CredentialStoreTests.swift */; };
 		44EDBC2CE983865BD101A928 /* VNCClientApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D35590EA529EA78684061824 /* VNCClientApp.swift */; };
+		53F1D4E73ABE36E31CA51AC3 /* RoyalVNCKit in Frameworks */ = {isa = PBXBuildFile; productRef = 673E9975D35FC9CD52C965AF /* RoyalVNCKit */; };
 		564EB914BD3F00103991E451 /* ServerListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C82DBFD1A488ED4D64AB96CB /* ServerListView.swift */; };
 		5C6FC4E6BD417DD0010894A1 /* AddServerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5929750E3ED8B55F3470B9F /* AddServerView.swift */; };
 		641ACC0C5ACD7079F0381BEB /* ConnectionChoreographyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9338A1D11D4422D8740BAE2 /* ConnectionChoreographyView.swift */; };
 		6D797A7F8C60807FFEBBFFC7 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 942C8DB0B105B4347A24718B /* SettingsView.swift */; };
+		76B1236A587366BFF36FBEEA /* RoyalVNCKit in Frameworks */ = {isa = PBXBuildFile; productRef = 445D6D8013F004D47E85C6F1 /* RoyalVNCKit */; };
 		92A1960B400D82608905DA00 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F11224F033A3BC2362DBB93 /* RootView.swift */; };
+		9B75811AB206F6552D36E441 /* SessionContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9360F1800C08A2F2AE9FDDE5 /* SessionContent.swift */; };
+		A09B241B6927ADFDC0AE86DB /* RoyalVNCKit in Embed Frameworks */ = {isa = PBXBuildFile; productRef = 445D6D8013F004D47E85C6F1 /* RoyalVNCKit */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		A792C7AD5786B28BB393C2F8 /* SoftKeyboardSink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 793E64868899DC1694D42CCF /* SoftKeyboardSink.swift */; };
 		A93C5C219E97EF14FAFF865E /* FloatingToolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFB3680463679237C51E52D2 /* FloatingToolbar.swift */; };
+		BA4DF2994AB1F870E2F6F185 /* VNCKit in Frameworks */ = {isa = PBXBuildFile; productRef = 820E54733650F4B254B92F1C /* VNCKit */; };
+		D83406D9D321483416408808 /* RoyalVNCKit in Embed Frameworks */ = {isa = PBXBuildFile; productRef = 673E9975D35FC9CD52C965AF /* RoyalVNCKit */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		E98B34C58A1A18EF54A6BE5D /* SessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98AD23D0F2813DD35E5D2FEB /* SessionView.swift */; };
 		F25EFD5E6BB782F306490909 /* VNCKit in Frameworks */ = {isa = PBXBuildFile; productRef = E4D578CBDCAE3B962F513B89 /* VNCKit */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		44E15C7EB32C6845FA9ED684 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4FFB79C0811C724A5DB5C727 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C2B692AFE5737187C22205E5;
+			remoteInfo = VNCClient;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		2FAF0545B75377E13BBFFFED /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				D83406D9D321483416408808 /* RoyalVNCKit in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8E05102F3D9E0E2E31364E1C /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				A09B241B6927ADFDC0AE86DB /* RoyalVNCKit in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		3F11224F033A3BC2362DBB93 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		40F9D381F62FEE962755A5F7 /* ReconnectPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReconnectPolicyTests.swift; sourceTree = "<group>"; };
+		59E60877ED47499D2244B2B4 /* CredentialStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CredentialStoreTests.swift; sourceTree = "<group>"; };
+		6E4623B71B297F4AB739CAB0 /* VNCKitTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = VNCKitTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		793E64868899DC1694D42CCF /* SoftKeyboardSink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoftKeyboardSink.swift; sourceTree = "<group>"; };
 		810DE373AF7C7EC52EC0ED4C /* VNCClient.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = VNCClient.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		8793A1D7A8BBEA9B61AD4EEA /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		8FB25AB672D406C9D09DB6C6 /* VNCClient */ = {isa = PBXFileReference; lastKnownFileType = folder; name = VNCClient; path = .; sourceTree = SOURCE_ROOT; };
+		9360F1800C08A2F2AE9FDDE5 /* SessionContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionContent.swift; sourceTree = "<group>"; };
 		942C8DB0B105B4347A24718B /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		98AD23D0F2813DD35E5D2FEB /* SessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionView.swift; sourceTree = "<group>"; };
+		9B75D852A2B542042F2DD4A3 /* VNCKeyMappingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VNCKeyMappingTests.swift; sourceTree = "<group>"; };
 		A5929750E3ED8B55F3470B9F /* AddServerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddServerView.swift; sourceTree = "<group>"; };
 		B9338A1D11D4422D8740BAE2 /* ConnectionChoreographyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionChoreographyView.swift; sourceTree = "<group>"; };
 		C1E8315A1CE3C81573A781A8 /* VNCClient.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = VNCClient.entitlements; sourceTree = "<group>"; };
 		C82DBFD1A488ED4D64AB96CB /* ServerListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerListView.swift; sourceTree = "<group>"; };
 		D15D963384401E9AF28C13E3 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		D35590EA529EA78684061824 /* VNCClientApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VNCClientApp.swift; sourceTree = "<group>"; };
-		FD60B89891689AEB3717E846 /* goofy-clarke-3d608c */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "goofy-clarke-3d608c"; path = .; sourceTree = SOURCE_ROOT; };
+		DC676FF565DF646CFAD1ED26 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		FFB3680463679237C51E52D2 /* FloatingToolbar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingToolbar.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -41,20 +94,50 @@
 			buildActionMask = 2147483647;
 			files = (
 				F25EFD5E6BB782F306490909 /* VNCKit in Frameworks */,
+				53F1D4E73ABE36E31CA51AC3 /* RoyalVNCKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E544EA88EEB72CD841D88FE7 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BA4DF2994AB1F870E2F6F185 /* VNCKit in Frameworks */,
+				76B1236A587366BFF36FBEEA /* RoyalVNCKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		2F198D89B91D590CA4F02DC7 /* VNCKitTests */ = {
+			isa = PBXGroup;
+			children = (
+				59E60877ED47499D2244B2B4 /* CredentialStoreTests.swift */,
+				40F9D381F62FEE962755A5F7 /* ReconnectPolicyTests.swift */,
+				9B75D852A2B542042F2DD4A3 /* VNCKeyMappingTests.swift */,
+			);
+			path = VNCKitTests;
+			sourceTree = "<group>";
+		};
+		500D76232C0626E307B5912F /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				2F198D89B91D590CA4F02DC7 /* VNCKitTests */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
 		629C0390F60005F9C52990E4 /* Views */ = {
 			isa = PBXGroup;
 			children = (
 				A5929750E3ED8B55F3470B9F /* AddServerView.swift */,
 				3F11224F033A3BC2362DBB93 /* RootView.swift */,
 				C82DBFD1A488ED4D64AB96CB /* ServerListView.swift */,
+				9360F1800C08A2F2AE9FDDE5 /* SessionContent.swift */,
 				98AD23D0F2813DD35E5D2FEB /* SessionView.swift */,
 				942C8DB0B105B4347A24718B /* SettingsView.swift */,
+				793E64868899DC1694D42CCF /* SoftKeyboardSink.swift */,
 				7452D5B60ED37DAE46F9C849 /* Components */,
 			);
 			path = Views;
@@ -63,7 +146,7 @@
 		6DC59F76DAA6862AF579D4AE /* Packages */ = {
 			isa = PBXGroup;
 			children = (
-				FD60B89891689AEB3717E846 /* goofy-clarke-3d608c */,
+				8FB25AB672D406C9D09DB6C6 /* VNCClient */,
 			);
 			name = Packages;
 			sourceTree = "<group>";
@@ -73,6 +156,7 @@
 			children = (
 				8203586BC229B61446A9DC30 /* App */,
 				6DC59F76DAA6862AF579D4AE /* Packages */,
+				500D76232C0626E307B5912F /* Tests */,
 				9816F313990FD2C9C5A43BF3 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -91,6 +175,7 @@
 			children = (
 				D15D963384401E9AF28C13E3 /* Assets.xcassets */,
 				8793A1D7A8BBEA9B61AD4EEA /* Info.plist */,
+				DC676FF565DF646CFAD1ED26 /* PrivacyInfo.xcprivacy */,
 				C1E8315A1CE3C81573A781A8 /* VNCClient.entitlements */,
 				D35590EA529EA78684061824 /* VNCClientApp.swift */,
 				629C0390F60005F9C52990E4 /* Views */,
@@ -102,6 +187,7 @@
 			isa = PBXGroup;
 			children = (
 				810DE373AF7C7EC52EC0ED4C /* VNCClient.app */,
+				6E4623B71B297F4AB739CAB0 /* VNCKitTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -109,6 +195,28 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		2755E83B8AB86ABA519E53B4 /* VNCKitTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B96C7BC067FFBF0785484886 /* Build configuration list for PBXNativeTarget "VNCKitTests" */;
+			buildPhases = (
+				D583A0E8F0200CA66D0A7369 /* Sources */,
+				E544EA88EEB72CD841D88FE7 /* Frameworks */,
+				8E05102F3D9E0E2E31364E1C /* Embed Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				9BC67EB7D42D500567060C4E /* PBXTargetDependency */,
+			);
+			name = VNCKitTests;
+			packageProductDependencies = (
+				820E54733650F4B254B92F1C /* VNCKit */,
+				445D6D8013F004D47E85C6F1 /* RoyalVNCKit */,
+			);
+			productName = VNCKitTests;
+			productReference = 6E4623B71B297F4AB739CAB0 /* VNCKitTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 		C2B692AFE5737187C22205E5 /* VNCClient */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 014F08762F3001C71ADCC202 /* Build configuration list for PBXNativeTarget "VNCClient" */;
@@ -116,6 +224,7 @@
 				BCEAF1A81B26323F56FF83B1 /* Sources */,
 				CC891AEB557D54B51C7019B5 /* Resources */,
 				9B31E50D7777FED52EC66B25 /* Frameworks */,
+				2FAF0545B75377E13BBFFFED /* Embed Frameworks */,
 			);
 			buildRules = (
 			);
@@ -124,6 +233,7 @@
 			name = VNCClient;
 			packageProductDependencies = (
 				E4D578CBDCAE3B962F513B89 /* VNCKit */,
+				673E9975D35FC9CD52C965AF /* RoyalVNCKit */,
 			);
 			productName = VNCClient;
 			productReference = 810DE373AF7C7EC52EC0ED4C /* VNCClient.app */;
@@ -138,6 +248,9 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
+					2755E83B8AB86ABA519E53B4 = {
+						DevelopmentTeam = "";
+					};
 					C2B692AFE5737187C22205E5 = {
 						DevelopmentTeam = "";
 					};
@@ -153,6 +266,7 @@
 			mainGroup = 716FA34534A292AFE4ABF114;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				6635B3B295FEFEB3D4931587 /* XCRemoteSwiftPackageReference "royalvnc" */,
 				FB57BE2074FD1A4B36E66F9B /* XCLocalSwiftPackageReference "." */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -161,6 +275,7 @@
 			projectRoot = "";
 			targets = (
 				C2B692AFE5737187C22205E5 /* VNCClient */,
+				2755E83B8AB86ABA519E53B4 /* VNCKitTests */,
 			);
 		};
 /* End PBXProject section */
@@ -171,6 +286,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				3B746CF4F6FDF436E42B17E0 /* Assets.xcassets in Resources */,
+				0B949497B87D26551DD2256F /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -186,15 +302,54 @@
 				A93C5C219E97EF14FAFF865E /* FloatingToolbar.swift in Sources */,
 				92A1960B400D82608905DA00 /* RootView.swift in Sources */,
 				564EB914BD3F00103991E451 /* ServerListView.swift in Sources */,
+				9B75811AB206F6552D36E441 /* SessionContent.swift in Sources */,
 				E98B34C58A1A18EF54A6BE5D /* SessionView.swift in Sources */,
 				6D797A7F8C60807FFEBBFFC7 /* SettingsView.swift in Sources */,
+				A792C7AD5786B28BB393C2F8 /* SoftKeyboardSink.swift in Sources */,
 				44EDBC2CE983865BD101A928 /* VNCClientApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D583A0E8F0200CA66D0A7369 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				41460F4CE68BC16055F6BAA4 /* CredentialStoreTests.swift in Sources */,
+				28BE5963D9F15F0EB9C0AC3A /* ReconnectPolicyTests.swift in Sources */,
+				273C0ACE9C7ACE103299CAE2 /* VNCKeyMappingTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		9BC67EB7D42D500567060C4E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C2B692AFE5737187C22205E5 /* VNCClient */;
+			targetProxy = 44E15C7EB32C6845FA9ED684 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		397732878ED73E83BE50D91B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.local.VNCClientTests;
+				SDKROOT = iphoneos;
+				SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/VNCClient.app/VNCClient";
+			};
+			name = Debug;
+		};
 		85F2C7239608ED0596E6ED23 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -280,6 +435,25 @@
 				TARGETED_DEVICE_FAMILY = 2;
 			};
 			name = Debug;
+		};
+		A09B45F065ADB7BB2103BA95 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.local.VNCClientTests;
+				SDKROOT = iphoneos;
+				SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/VNCClient.app/VNCClient";
+			};
+			name = Release;
 		};
 		DE5F4B4B5EB3839D9509F04B /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -372,6 +546,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};
+		B96C7BC067FFBF0785484886 /* Build configuration list for PBXNativeTarget "VNCKitTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				397732878ED73E83BE50D91B /* Debug */,
+				A09B45F065ADB7BB2103BA95 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		FA1685C69CC957DCD46B3733 /* Build configuration list for PBXProject "VNCClient" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -390,7 +573,32 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		6635B3B295FEFEB3D4931587 /* XCRemoteSwiftPackageReference "royalvnc" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/royalapplications/royalvnc.git";
+			requirement = {
+				branch = main;
+				kind = branch;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
+		445D6D8013F004D47E85C6F1 /* RoyalVNCKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 6635B3B295FEFEB3D4931587 /* XCRemoteSwiftPackageReference "royalvnc" */;
+			productName = RoyalVNCKit;
+		};
+		673E9975D35FC9CD52C965AF /* RoyalVNCKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 6635B3B295FEFEB3D4931587 /* XCRemoteSwiftPackageReference "royalvnc" */;
+			productName = RoyalVNCKit;
+		};
+		820E54733650F4B254B92F1C /* VNCKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = VNCKit;
+		};
 		E4D578CBDCAE3B962F513B89 /* VNCKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = VNCKit;

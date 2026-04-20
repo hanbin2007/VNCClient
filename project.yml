@@ -18,6 +18,9 @@ settings:
 packages:
   VNCKit:
     path: .
+  royalvnc:
+    url: https://github.com/royalapplications/royalvnc.git
+    branch: main
 
 targets:
   VNCClient:
@@ -29,6 +32,7 @@ targets:
           - "**/.DS_Store"
     resources:
       - path: App/Assets.xcassets
+      - path: App/PrivacyInfo.xcprivacy
     info:
       path: App/Info.plist
       properties:
@@ -78,8 +82,68 @@ targets:
     dependencies:
       - package: VNCKit
         product: VNCKit
+      # VNCKit publicly exposes RoyalVNCKit types (VNCKeyCode in session
+      # APIs, etc.). Under `-enable-testing`, Swift emits direct symbol
+      # refs rather than module-indirected ones, so the app binary itself
+      # must pull RoyalVNCKit.framework at link time.
+      #
+      # `embed: true` + `codeSign: true` are REQUIRED. Without the embed,
+      # the .app bundle ships without Frameworks/RoyalVNCKit.framework and
+      # dyld aborts with SIGABRT at launch (missing @rpath lookup). SPM
+      # dependencies in XcodeGen are link-only by default — you have to
+      # explicitly ask for the Embed Frameworks phase.
+      - package: royalvnc
+        product: RoyalVNCKit
+        embed: true
+        codeSign: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.local.VNCClient
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
+
+  VNCKitTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/VNCKitTests
+        excludes:
+          - "**/.DS_Store"
+    dependencies:
+      # Hosting inside the VNCClient app gives the test bundle the app's
+      # keychain-access-group entitlement — without it, `SecItem*` calls
+      # fail with errSecMissingEntitlement (-34018) on simulator.
+      - target: VNCClient
+      - package: VNCKit
+        product: VNCKit
+      - package: royalvnc
+        product: RoyalVNCKit
+        embed: true
+        codeSign: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.local.VNCClientTests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
+        SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/VNCClient.app/VNCClient
+        BUNDLE_LOADER: $(TEST_HOST)
+
+schemes:
+  VNCClient:
+    build:
+      targets:
+        VNCClient: all
+        VNCKitTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - VNCKitTests
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
